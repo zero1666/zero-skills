@@ -1,0 +1,20 @@
+{
+  "topic": "替换为用户真实研究主题",
+  "queries": [
+    "replace with a focused English search phrase",
+    {
+      "text": "replace with an alternative phrase",
+      "by_source": {
+        "arxiv": "ti:\"replace with topic phrase\" OR abs:\"replace with synonym\""
+      }
+    }
+  ],
+  "sources": ["crossref", "openalex", "semantic_scholar", "arxiv"],
+  "start_year": 2022,
+  "end_year": 2026,
+  "per_query_limit": 30,
+  "max_downloads": 20,
+  "inclusion_criteria": ["替换为主题和文献类型纳入标准"],
+  "exclusion_criteria": ["替换为排除标准"],
+  "notes": "by_source 用于提供该来源原生查询语法；arXiv 年份约束会由脚本追加。"
+}

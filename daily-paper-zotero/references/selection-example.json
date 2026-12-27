@@ -1,0 +1,35 @@
+{
+  "paper_id": "来自本次真实候选，不可复制示例ID入库",
+  "decision": "pending",
+  "stage": "pending",
+  "note": "候选仅本地预留，等待预算内只读获取和比较",
+  "metadata_status": "not_attempted",
+  "collection_status": "not_checked",
+  "pdf_status": "not_checked",
+  "selection_reason": "用一句话说明与研究问题的直接关系及方法/实验借鉴价值",
+  "selection_check": {
+    "basis": "abstract",
+    "identity_verified": true,
+    "relevance": "high",
+    "publication_status": "peer_reviewed_published",
+    "publication_date": "YYYY-MM-DD",
+    "update_check": "checked_no_notice_found",
+    "evidence_urls": [
+      "https://实际官方文章页面",
+      "https://实际官方评审政策页面（如需要）"
+    ],
+    "evidence_note": "仅在实际核对后记录：身份与窗口内实际首次发表日期匹配；所选文献类型适用同行评审；本次检查未发现相关更新通知，不保证没有问题。"
+  },
+  "library_id": "替换为实际数字库ID",
+  "dedup_check": {
+    "library_id": "替换为实际数字库ID",
+    "identifier_queries": [
+      "实际逐一查询的主ID、DOI、PMID及关联标识符"
+    ],
+    "title_query": "实际查询的完整题名",
+    "checked_at": "实际ISO8601时间（含时区）",
+    "pagination_complete": true,
+    "match_status": "new",
+    "matched_item_keys": []
+  }
+}

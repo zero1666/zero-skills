@@ -1,0 +1,341 @@
+{
+  "comparison": 1,
+  "left": "rankmixer.json",
+  "right": "onetrans-v15.json",
+  "changes": [
+    {
+      "id": "backbone",
+      "status": "modified",
+      "title": "固定 token 混合改为分层序列交互",
+      "summary": "RankMixer 默认三层，维持 16×768，通道重排后做逐 token FFN。OneTrans 共享主干先将历史从 512 逐级缩到 256、128、64，再由末层更新候选。候选读取共享上下文，HELIX 内仍有 token 混合。",
+      "left": {
+        "nodes": [
+          "mixer_1",
+          "mixer_2",
+          "mixer_3"
+        ],
+        "edges": []
+      },
+      "right": {
+        "nodes": [
+          "shared_1",
+          "shared_2",
+          "shared_3",
+          "terminal"
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "features",
+      "status": "modified",
+      "title": "输入从 16 组投影拆成三路",
+      "summary": "RankMixer 将用户、物品、历史池化和 DIN 等特征拼进 16 组投影。OneTrans 分开构造用户与候选 token，并将完播和收藏长历史连同有效掩码输入主干；分组目标注意力仍参与候选特征。两侧是职责分组对照。",
+      "left": {
+        "nodes": [
+          "embedding",
+          "din",
+          "projection"
+        ],
+        "edges": []
+      },
+      "right": {
+        "nodes": [
+          "user",
+          "history",
+          "candidate"
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "domain",
+      "status": "removed",
+      "title": "共享／领域 token 融合退出主干入口",
+      "summary": "左图把投影切成共享和三域分片，选域后用 sigmoid 权重融合。右图的主干入口按用户、历史和候选组织，任务阶段仍保留按场景选专家。",
+      "left": {
+        "nodes": [
+          "share",
+          "choose",
+          "blend"
+        ],
+        "edges": []
+      },
+      "right": {
+        "nodes": [],
+        "edges": []
+      }
+    },
+    {
+      "id": "clock",
+      "status": "removed",
+      "title": "兴趣时钟作为独立投影输入",
+      "summary": "左图将兴趣时钟单独接入特征投影。右图在当前总览粒度没有对应的独立投影入口。",
+      "left": {
+        "nodes": [
+          "clock"
+        ],
+        "edges": []
+      },
+      "right": {
+        "nodes": [],
+        "edges": []
+      }
+    },
+    {
+      "id": "stems",
+      "status": "added",
+      "title": "完播与收藏各自编码后再合并",
+      "summary": "两条历史各有独立 Stem，每路保留 256 个历史槽。用户与候选分别做线性融合，历史加来源嵌入后拼接为 512 槽并携带掩码。",
+      "left": {
+        "nodes": [],
+        "edges": []
+      },
+      "right": {
+        "nodes": [
+          "comp_stem",
+          "favo_stem",
+          "merge"
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "readout",
+      "status": "modified",
+      "title": "均值池化改为逐候选读出",
+      "summary": "RankMixer 沿 16 个 token 取均值，得到 768 维输入。OneTrans 将每候选四个 512 维 token 展平至 2048，再投影到 1024，保留逐候选语义。",
+      "left": {
+        "nodes": [
+          "mean"
+        ],
+        "edges": []
+      },
+      "right": {
+        "nodes": [
+          "linear"
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "experts",
+      "status": "modified",
+      "title": "共享与场景专家的角色保留",
+      "summary": "两侧每任务均使用三个共享专家和一个当前场景专家。OneTrans 在候选读出之后走批量专家实现，同时生成独立的任务专属分支。",
+      "left": {
+        "nodes": [
+          "experts"
+        ],
+        "edges": []
+      },
+      "right": {
+        "nodes": [
+          "common"
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "private",
+      "status": "added",
+      "title": "任务专属专家",
+      "summary": "OneTrans 将每个任务自己的专家输出与共享／场景专家加权结果相加，专属专家不参与其他任务。",
+      "left": {
+        "nodes": [],
+        "edges": []
+      },
+      "right": {
+        "nodes": [
+          "private"
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "task",
+      "status": "modified",
+      "title": "四路加权改为五路并保留 GateNU",
+      "summary": "RankMixer 每任务对四个专家做 softmax 加权，ID 和 VIP 条件进入任务塔。OneTrans 的批量门控为四个公共专家和一个任务专属专家分配权重，再把结果及 ID／VIP 条件交给任务塔。 OneTrans 主 logit 还加入独立偏置 MLP 输出。",
+      "left": {
+        "nodes": [
+          "weights",
+          "ids",
+          "weighted",
+          "towers"
+        ],
+        "edges": []
+      },
+      "right": {
+        "nodes": [
+          "task"
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "output",
+      "status": "modified",
+      "title": "预测头输出集合变化",
+      "summary": "左图范围有 13 项主任务及切歌风险，右图范围有 11 项主任务。两侧依然对任务 logit 做 sigmoid；训练辅助和去噪另有路径。",
+      "left": {
+        "nodes": [
+          "output"
+        ],
+        "edges": []
+      },
+      "right": {
+        "nodes": [
+          "pred"
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "legacy_links",
+      "status": "removed",
+      "title": "领域投影入口连线",
+      "summary": "左图的 embedding、DIN 和兴趣时钟汇入统一投影，之后切分和融合领域 token。右图以独立用户、候选和长历史输入替代这条连接结构。",
+      "left": {
+        "nodes": [],
+        "edges": [
+          "embedding/projection/data",
+          "din/projection/data",
+          "clock/projection/data",
+          "projection/share/data",
+          "projection/choose/data",
+          "share/blend/data",
+          "choose/blend/data"
+        ]
+      },
+      "right": {
+        "nodes": [],
+        "edges": []
+      }
+    },
+    {
+      "id": "history_links",
+      "status": "added",
+      "title": "三路输入分别进入两路 Stem",
+      "summary": "用户和候选输入两路 Stem，每路只处理自己的历史；完播与收藏计算结果随后汇合。",
+      "left": {
+        "nodes": [],
+        "edges": []
+      },
+      "right": {
+        "nodes": [],
+        "edges": [
+          "user/comp_stem/data",
+          "user/favo_stem/data",
+          "history/comp_stem/data",
+          "history/favo_stem/data",
+          "candidate/comp_stem/data",
+          "candidate/favo_stem/data",
+          "comp_stem/merge/data",
+          "favo_stem/merge/data"
+        ]
+      }
+    },
+    {
+      "id": "backbone_links",
+      "status": "modified",
+      "title": "骨干层间携带的状态变化",
+      "summary": "左图逐层传递同形状的混合 token 并接均值池化；右图逐层传递用户、历史与候选状态，历史逐级缩短，末层候选读出接投影。",
+      "left": {
+        "nodes": [],
+        "edges": [
+          "blend/mixer_1/data",
+          "mixer_1/mixer_2/data",
+          "mixer_2/mixer_3/data",
+          "mixer_3/mean/data"
+        ]
+      },
+      "right": {
+        "nodes": [],
+        "edges": [
+          "merge/shared_1/data",
+          "shared_1/shared_2/data",
+          "shared_2/shared_3/data",
+          "shared_3/terminal/data",
+          "terminal/linear/data"
+        ]
+      }
+    },
+    {
+      "id": "routing_links",
+      "status": "modified",
+      "title": "读出同时供专家和任务门控",
+      "summary": "左图的池化向量进入共享／领域专家并生成任务权重。右图改用逐候选读出，仍同时作为公共专家和任务门控的输入。 左图单列的权重、加权结果及 ID／VIP 条件在右图收于任务门控与塔节点，源码仍使用这些条件。",
+      "left": {
+        "nodes": [],
+        "edges": [
+          "mean/experts/data",
+          "mean/weights/condition",
+          "weights/weighted/condition",
+          "weighted/towers/data",
+          "ids/towers/condition"
+        ]
+      },
+      "right": {
+        "nodes": [],
+        "edges": [
+          "linear/common/data",
+          "linear/task/condition"
+        ]
+      }
+    },
+    {
+      "id": "private_links",
+      "status": "added",
+      "title": "专属专家支路接入任务加权",
+      "summary": "候选读出进入任务专属专家，随后只向对应任务的加权结果贡献输出。",
+      "left": {
+        "nodes": [],
+        "edges": []
+      },
+      "right": {
+        "nodes": [],
+        "edges": [
+          "linear/private/data",
+          "private/task/data"
+        ]
+      }
+    },
+    {
+      "id": "common_link",
+      "status": "unchanged",
+      "title": "公共专家输出进入任务加权",
+      "summary": "三个共享专家与一个当前场景专家的输出仍作为任务加权的数据输入。",
+      "left": {
+        "nodes": [],
+        "edges": [
+          "experts/weighted/data"
+        ]
+      },
+      "right": {
+        "nodes": [],
+        "edges": [
+          "common/task/data"
+        ]
+      }
+    },
+    {
+      "id": "prediction_link",
+      "status": "unchanged",
+      "title": "任务 logit 接概率变换",
+      "summary": "两图中任务 logit 都流向 sigmoid 概率计算，具体任务集合见输出差异。",
+      "left": {
+        "nodes": [],
+        "edges": [
+          "towers/output/data"
+        ]
+      },
+      "right": {
+        "nodes": [],
+        "edges": [
+          "task/pred/data"
+        ]
+      }
+    }
+  ]
+}

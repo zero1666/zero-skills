@@ -1,0 +1,553 @@
+{
+  "schema": 1,
+  "model": {
+    "title": "OneTrans V15 · sampleV8 newfea",
+    "subtitle": "精排模型 · 双历史编码 / 共享骨干 / 11 任务预测",
+    "version": "feature/rynewu · 3f52fd61db07",
+    "config": "作业 817930137 推理配置 · C=200 · D=512 · 省略批维 B；源码为分支最新快照"
+  },
+  "lanes": [
+    {
+      "id": "comp",
+      "label": "完播与请求通路"
+    },
+    {
+      "id": "main",
+      "label": "共享骨干与预测"
+    },
+    {
+      "id": "favo",
+      "label": "收藏与候选通路"
+    }
+  ],
+  "stages": [
+    {
+      "id": "input",
+      "label": "输入表示",
+      "function": "把特征分组为 token，并编码两路历史。",
+      "note": "6 个用户 token 请求内共享；每请求 200 个候选，每候选 4 个 token。"
+    },
+    {
+      "id": "stems",
+      "label": "双路历史编码",
+      "function": "完播和收藏分别编码，各保留 256 槽。"
+    },
+    {
+      "id": "shared",
+      "label": "共享骨干",
+      "function": "逐层压缩历史，更新用户，并供候选读取。",
+      "note": "候选内部做 Token mixing / FFN，候选间无注意力，不写共享 KV。"
+    },
+    {
+      "id": "readout",
+      "label": "候选读出",
+      "function": "终层固定用户和历史，只更新候选。"
+    },
+    {
+      "id": "heads",
+      "label": "任务预测",
+      "function": "各任务按领域选择专家，再加权并输出概率。",
+      "note": "BF16 主干与专家路由 → FP32 任务头与偏置；推理不执行召回、序列辅助及去噪分支。"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "tensor",
+      "label": "用户特征 token",
+      "function": "身份 / 上下文 / 活跃度 / 三组行为；新增偏好、设备、天气与日点击特征经残差投影接入。",
+      "stage": "input",
+      "lane": "comp",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 911,
+          "end": 947,
+          "note": "用户 tokenizer 与新特征残差"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/confs/feature_conf_cp_1trs_v15_sampleV8.py",
+          "start": 807,
+          "end": 875,
+          "note": "六个用户 token"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/confs/feature_conf_cp_1trs_v15_sampleV8.py",
+          "start": 448,
+          "end": 470,
+          "note": "新增用户特征归组"
+        }
+      ],
+      "shape": [
+        6,
+        512
+      ],
+      "tokens": 6
+    },
+    {
+      "id": "history",
+      "kind": "tensor",
+      "label": "完播与收藏历史",
+      "function": "完播、收藏各最多 1000 槽；SID、MIR 与静态歌曲侧信息接入序列投影。",
+      "stage": "input",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 1019,
+          "end": 1041,
+          "note": "两路历史与静态侧信息"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 543,
+          "end": 564,
+          "note": "序列 tokenizer 残差位置"
+        }
+      ],
+      "shape": [
+        2,
+        1000,
+        512
+      ],
+      "group": "每路最多 1000 槽"
+    },
+    {
+      "id": "candidate",
+      "kind": "tensor",
+      "label": "候选特征 token",
+      "function": "每候选：item / cross_match / target_attention / word2vec；属性、曝光/近期注意力、SID 匹配残差接入。",
+      "stage": "input",
+      "lane": "favo",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 950,
+          "end": 995,
+          "note": "四类候选 token 与残差接入"
+        }
+      ],
+      "shape": [
+        4,
+        512
+      ],
+      "tokens": 4
+    },
+    {
+      "id": "comp_stem",
+      "kind": "layer",
+      "label": "完播 Stem",
+      "function": "完播历史因果 Attention + RoPE；并更新用户和候选，保留 256 槽。",
+      "stage": "stems",
+      "lane": "comp",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 598,
+          "end": 636,
+          "note": "独立 stem 计算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 773,
+          "end": 792,
+          "note": "生产执行配置"
+        }
+      ],
+      "shape": [
+        256,
+        512
+      ]
+    },
+    {
+      "id": "favo_stem",
+      "kind": "layer",
+      "label": "收藏 Stem",
+      "function": "收藏历史因果 Attention + RoPE；并更新用户和候选，保留 256 槽。",
+      "stage": "stems",
+      "lane": "favo",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 598,
+          "end": 636,
+          "note": "独立 stem 计算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 773,
+          "end": 792,
+          "note": "生产执行配置"
+        }
+      ],
+      "shape": [
+        256,
+        512
+      ]
+    },
+    {
+      "id": "merge",
+      "kind": "fusion",
+      "label": "合并两路状态",
+      "function": "用户 / 候选各经 Linear(1024,512) 合并；历史加来源 embedding 后拼接。",
+      "stage": "stems",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 686,
+          "end": 699,
+          "note": "双 stem 合并"
+        }
+      ],
+      "shape": [
+        512,
+        512
+      ],
+      "group": "历史形状"
+    },
+    {
+      "id": "shared_1",
+      "kind": "layer",
+      "label": "共享层 1",
+      "function": "历史 512 → 256；用户 GQA、候选读原始上下文，再各自 FFN。",
+      "stage": "shared",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 345,
+          "end": 349,
+          "note": "历史总预算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 701,
+          "end": 736,
+          "note": "共享层状态更新、跨层残差与分源压缩"
+        }
+      ],
+      "shape": [
+        256,
+        512
+      ]
+    },
+    {
+      "id": "shared_2",
+      "kind": "layer",
+      "label": "共享层 2",
+      "function": "历史 256 → 128；用户 GQA、候选读原始上下文，再各自 FFN。",
+      "stage": "shared",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 345,
+          "end": 349,
+          "note": "历史总预算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 701,
+          "end": 736,
+          "note": "共享层状态更新、跨层残差与分源压缩"
+        }
+      ],
+      "shape": [
+        128,
+        512
+      ]
+    },
+    {
+      "id": "shared_3",
+      "kind": "layer",
+      "label": "共享层 3",
+      "function": "历史 128 → 64；用户 GQA、候选读原始上下文，再各自 FFN。",
+      "stage": "shared",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 345,
+          "end": 349,
+          "note": "历史总预算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 701,
+          "end": 736,
+          "note": "共享层状态更新、跨层残差与分源压缩"
+        }
+      ],
+      "shape": [
+        64,
+        512
+      ]
+    },
+    {
+      "id": "terminal",
+      "kind": "layer",
+      "label": "终层 · 候选解码",
+      "function": "固定 6 个用户与 64 槽历史；仅更新候选 Attention / token mixing / FFN。",
+      "stage": "readout",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 509,
+          "end": 541,
+          "note": "终层关闭用户和历史更新"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 701,
+          "end": 736,
+          "note": "末层跳过历史压缩"
+        }
+      ],
+      "shape": [
+        4,
+        512
+      ]
+    },
+    {
+      "id": "readout",
+      "kind": "aggregate",
+      "label": "候选读出 · 2048 → 1024",
+      "function": "每候选 4 × 512 展平后线性映射；无 DCN 或 user/candidate shortcut。",
+      "stage": "readout",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 750,
+          "end": 754,
+          "note": "候选拼接读出"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 566,
+          "end": 570,
+          "note": "关闭 shortcut"
+        }
+      ],
+      "shape": [
+        1024
+      ]
+    },
+    {
+      "id": "experts",
+      "kind": "experts",
+      "label": "共享 / 场景 / 任务专家",
+      "function": "17 个专家：3 共享 + 3 场景 + 11 私有；每任务使用 3 共享、1 当前场景、1 私有。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 259,
+          "end": 300,
+          "note": "专家定义"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 1215,
+          "end": 1235,
+          "note": "领域选择"
+        }
+      ],
+      "count": 17
+    },
+    {
+      "id": "gates",
+      "kind": "operation",
+      "label": "11 组任务 Gate",
+      "function": "1024 → 128 → 5 权重，分别混合当前任务可用的 5 个专家。",
+      "stage": "heads",
+      "lane": "comp",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 583,
+          "end": 589,
+          "note": "任务门构建"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 1149,
+          "end": 1159,
+          "note": "加权融合"
+        }
+      ]
+    },
+    {
+      "id": "task_towers",
+      "kind": "layer",
+      "label": "11 个任务预测塔",
+      "function": "各任务 256 → 256 → 128 → 1；ID / VIP 条件控制 GateNU，FP32 执行。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 591,
+          "end": 602,
+          "note": "任务塔配置"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 1129,
+          "end": 1148,
+          "note": "ID 和 VIP 条件"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 1163,
+          "end": 1171,
+          "note": "任务塔调用"
+        }
+      ],
+      "count": 11
+    },
+    {
+      "id": "bias",
+      "kind": "operation",
+      "label": "独立偏置 MLP",
+      "function": "时间、网络等偏置特征 → 32 → 11；加到任务 logits，默认关闭位置特征。",
+      "stage": "heads",
+      "lane": "favo",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/confs/feature_conf_cp_1trs_v15_sampleV8.py",
+          "start": 22,
+          "end": 40,
+          "note": "偏置特征配置"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 605,
+          "end": 610,
+          "note": "偏置 MLP"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 1172,
+          "end": 1175,
+          "note": "与任务 logits 相加"
+        }
+      ]
+    },
+    {
+      "id": "output",
+      "kind": "output",
+      "label": "11 路精排概率",
+      "function": "FP / 详情 / 收藏 / 完播 / 播放 / 负反馈 / 分享评论 / 前台完播与播放 / 切歌 / 重播。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 215,
+          "end": 227,
+          "note": "11 个任务名称"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15_sampleV8_newfea.py",
+          "start": 1173,
+          "end": 1186,
+          "note": "加偏置后 sigmoid，各返回 B×200"
+        }
+      ],
+      "shape": [
+        11,
+        200
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "comp_stem"
+    },
+    {
+      "from": "user",
+      "to": "favo_stem"
+    },
+    {
+      "from": "history",
+      "to": "comp_stem"
+    },
+    {
+      "from": "history",
+      "to": "favo_stem"
+    },
+    {
+      "from": "candidate",
+      "to": "comp_stem"
+    },
+    {
+      "from": "candidate",
+      "to": "favo_stem"
+    },
+    {
+      "from": "comp_stem",
+      "to": "merge"
+    },
+    {
+      "from": "favo_stem",
+      "to": "merge"
+    },
+    {
+      "from": "merge",
+      "to": "shared_1"
+    },
+    {
+      "from": "shared_1",
+      "to": "shared_2"
+    },
+    {
+      "from": "shared_2",
+      "to": "shared_3"
+    },
+    {
+      "to": "terminal",
+      "role": "data",
+      "from": "shared_3"
+    },
+    {
+      "to": "readout",
+      "role": "data",
+      "from": "terminal"
+    },
+    {
+      "to": "experts",
+      "role": "data",
+      "from": "readout"
+    },
+    {
+      "to": "gates",
+      "role": "data",
+      "from": "readout"
+    },
+    {
+      "to": "task_towers",
+      "role": "data",
+      "from": "experts"
+    },
+    {
+      "to": "task_towers",
+      "role": "condition",
+      "from": "gates"
+    },
+    {
+      "to": "output",
+      "role": "data",
+      "from": "task_towers"
+    },
+    {
+      "to": "output",
+      "role": "data",
+      "from": "bias"
+    }
+  ]
+}

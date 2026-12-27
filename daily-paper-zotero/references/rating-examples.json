@@ -1,0 +1,76 @@
+{
+  "notice": "仅结构示意，不能用于真实论文评价或MCP写入。真实字段由宿主根据实际来源填写。priority/grade由record推导。",
+  "first_reservation": {
+    "paper_id": "必须来自本次candidates.json",
+    "selection_reason": "实际选中理由",
+    "screening": {
+      "basis": "abstract",
+      "relevance": "high",
+      "contribution": "high",
+      "transferability": "medium",
+      "rationale": "示意：摘要中的研究问题直接对应用户关注点；尚未核验正文。",
+      "source_locations": [
+        "实际API摘要或官方摘要页定位"
+      ]
+    }
+  },
+  "after_brief_example": {
+    "reading_evaluation": {
+      "basis": "key_sections",
+      "paper_type": "empirical",
+      "relevance": "high",
+      "contribution": "high",
+      "transferability": "medium",
+      "support": "limited",
+      "rationale": "示意：方法值得参考，但关键验证范围较窄，因此最终按需阅读。",
+      "caveat": "示意：未见跨域验证；实际运行必须替换为读到的限制。",
+      "source_locations": [
+        "实际方法节",
+        "实际实验节"
+      ]
+    },
+    "reading_status": "brief_ready",
+    "identity_status": "matched",
+    "text_source": "真实附件正文来源",
+    "source_locations": [
+      "实际方法节",
+      "实际实验节"
+    ],
+    "stage": "pending",
+    "note": "示意：正文已读，文件字节仍待确认"
+  },
+  "abstract_only_example": {
+    "reading_evaluation": {
+      "basis": "abstract_only",
+      "paper_type": "empirical",
+      "relevance": "high",
+      "contribution": "high",
+      "transferability": "medium",
+      "support": "unknown",
+      "rationale": "示意：只有摘要，暂不做正文级评价。",
+      "caveat": "主要结果与实验细节仍待正文核实。",
+      "source_locations": [
+        "实际API摘要或官方摘要页定位"
+      ]
+    },
+    "reading_status": "abstract_only",
+    "stage": "pending",
+    "note": "仅摘要，未完成全文简读"
+  },
+  "reading_unavailable_example": {
+    "reading_evaluation": {
+      "basis": "unavailable",
+      "paper_type": "other",
+      "relevance": "unknown",
+      "contribution": "unknown",
+      "transferability": "unknown",
+      "support": "unknown",
+      "rationale": "示意：本次无法读取论文正文，最终推荐等级待定。",
+      "caveat": "未完成简读；保留初筛理由，不补造实验。",
+      "source_locations": []
+    },
+    "reading_status": "failed",
+    "stage": "pending",
+    "note": "示意：正文提取失败"
+  }
+}

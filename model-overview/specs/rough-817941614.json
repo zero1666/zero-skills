@@ -1,0 +1,738 @@
+{
+  "schema": 1,
+  "model": {
+    "title": "RoughOneTransSampleV8",
+    "subtitle": "物品 RankMixer 与用户塔分开编码 · 两层交叉注意力读取历史",
+    "version": "tianpouyang · 181a37a4177c",
+    "config": "817941614 · 训练 · 每请求 12 个候选 · Git 分支快照"
+  },
+  "lanes": [
+    {
+      "id": "u",
+      "label": "用户与历史"
+    },
+    {
+      "id": "c",
+      "label": "交互与预测"
+    },
+    {
+      "id": "i",
+      "label": "候选物品"
+    }
+  ],
+  "stages": [
+    {
+      "id": "inputs",
+      "label": "输入特征",
+      "function": "按请求读取用户及两路历史，同时读取歌曲与匹配特征。"
+    },
+    {
+      "id": "tokens",
+      "label": "Tokenizer",
+      "function": "分别构造用户 token、可复用的纯物品输入和候选上下文。"
+    },
+    {
+      "id": "backbone",
+      "label": "序列与特征交叉",
+      "function": "用户和物品各自编码，每首候选再读取两路历史。"
+    },
+    {
+      "id": "heads",
+      "label": "任务预测头",
+      "function": "主任务从同一融合向量独立打分，训练时还有辅助目标。"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "request",
+      "kind": "operation",
+      "label": "请求与行为历史",
+      "function": "用户画像、上下文及完播和收藏各最多 1000 条行为。",
+      "stage": "inputs",
+      "lane": "u",
+      "logic": "每个请求只保留一份用户特征。模型按来源读取歌曲历史、有效位、音频描述和侧信息，后续所有候选复用同一份历史。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 242,
+          "end": 260,
+          "note": "请求粒度的用户字段"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 413,
+          "end": 449,
+          "note": "按来源构造两份历史"
+        }
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "完播",
+            "value": 1000
+          },
+          {
+            "label": "收藏",
+            "value": 1000
+          }
+        ],
+        "note": "每路历史的最大事件数"
+      }
+    },
+    {
+      "id": "songs",
+      "kind": "operation",
+      "label": "歌曲与匹配特征",
+      "function": "歌曲、歌手、属性、静态表、SID、Word2Vec 与用户匹配信号。",
+      "stage": "inputs",
+      "lane": "i",
+      "logic": "同一请求含 12 个训练候选。纯物品输入只拼接可复用字段，查询歌曲与歌手 ID 另供历史读取器使用。请求相关的匹配信号进入上下文通路。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 44,
+          "end": 62,
+          "note": "可复用物品字段筛选"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 287,
+          "end": 321,
+          "note": "属性和匹配残差"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 449,
+          "end": 456,
+          "note": "候选查询来源"
+        }
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "物品与属性"
+          },
+          {
+            "label": "歌曲/歌手 ID"
+          },
+          {
+            "label": "匹配与行为"
+          }
+        ],
+        "note": "每请求 12 首训练候选"
+      }
+    },
+    {
+      "id": "user_tokens",
+      "kind": "tensor",
+      "label": "用户 token 与历史编码",
+      "function": "6 个用户 token，完播和收藏分别投影为行为向量。",
+      "stage": "tokens",
+      "lane": "u",
+      "logic": "按用户字段分组，分别通过 MLP 映射为 512 维 token。历史首层接收按事件拼接的序列特征及静态歌曲投影，再屏蔽无效位置。图中形状为用户 token。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 253,
+          "end": 286,
+          "note": "用户特征分组及残差"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 352,
+          "end": 374,
+          "note": "两路序列与用户投影"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/reference/confs/feature_conf_cp_1trs_v15_sampleV8.py",
+          "start": 807,
+          "end": 874,
+          "note": "六组用户字段清单"
+        }
+      ],
+      "shape": [
+        6,
+        512
+      ],
+      "anatomy": {
+        "kind": "slots",
+        "parts": [
+          {
+            "label": "画像"
+          },
+          {
+            "label": "上下文"
+          },
+          {
+            "label": "活跃"
+          },
+          {
+            "label": "兴趣序列"
+          },
+          {
+            "label": "收藏序列"
+          },
+          {
+            "label": "负反馈序列"
+          }
+        ],
+        "note": "每个用户 token 宽 512 维"
+      }
+    },
+    {
+      "id": "match_tokens",
+      "kind": "tensor",
+      "label": "三组候选交互",
+      "function": "匹配、目标注意力、Word2Vec 各自压到 64 维。",
+      "stage": "tokens",
+      "lane": "c",
+      "logic": "模型构造四个候选 token。主分数从中取 cross_match、target_attention 和 word2vec 三组并独立投影。第四个 item token 可供序列辅助目标使用，主排序的物品向量由独立 RankMixer 生成。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 330,
+          "end": 360,
+          "note": "候选 token 装配"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 456,
+          "end": 482,
+          "note": "选择三组并分别映射"
+        }
+      ],
+      "shape": [
+        3,
+        64
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "交叉匹配",
+            "value": 64
+          },
+          {
+            "label": "目标注意力",
+            "value": 64
+          },
+          {
+            "label": "W2V 匹配",
+            "value": 64
+          }
+        ],
+        "note": "各组从 512 维投影为 64 维"
+      }
+    },
+    {
+      "id": "item_tokens",
+      "kind": "tensor",
+      "label": "纯物品 Auto-Split",
+      "function": "把物品属性拼接后一次投影，切为 8 个内部 token。",
+      "stage": "tokens",
+      "lane": "i",
+      "logic": "物品字段含歌曲向量、SID、属性和可缓存的静态信息。去掉随请求日期变化的发行年龄后拼接，一次线性映射成 3584 维并拆成 8×448。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 366,
+          "end": 385,
+          "note": "物品塔输入和年龄处理"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 123,
+          "end": 131,
+          "note": "一次投影并分块"
+        }
+      ],
+      "shape": [
+        8,
+        448
+      ],
+      "anatomy": {
+        "kind": "sequence",
+        "parts": [
+          {
+            "label": "投影",
+            "value": 3584
+          },
+          {
+            "label": "每个 token",
+            "value": 448
+          }
+        ],
+        "note": "重排成 8 个 token，按维度拆分"
+      }
+    },
+    {
+      "id": "stems",
+      "kind": "layer",
+      "label": "完播与收藏首层编码",
+      "function": "完播挑 128 近期、64 高频、64 分散位置，收藏取前 256 个位置。",
+      "stage": "backbone",
+      "lane": "u",
+      "logic": "完播、收藏分别编码。完播选 128 个近期、64 个高频和 64 个分散位置作查询，收藏以前 256 个位置作查询。各路得到 256 个历史位置及有效掩码。用户塔合并两路后继续压缩，同时保留合并前的两份首层历史供候选读取。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/selection.py",
+          "start": 8,
+          "end": 47,
+          "note": "完播代表位置及选取依据"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 370,
+          "end": 390,
+          "note": "完播与收藏的不同查询策略"
+        }
+      ],
+      "shape": [
+        2,
+        256,
+        512
+      ],
+      "anatomy": {
+        "kind": "slots",
+        "parts": [
+          {
+            "label": "近期完播",
+            "value": 128
+          },
+          {
+            "label": "高频完播",
+            "value": 64
+          },
+          {
+            "label": "分散完播",
+            "value": 64
+          },
+          {
+            "label": "收藏前缀",
+            "value": 256
+          }
+        ],
+        "note": "每路输出 256 个历史位置，分送用户塔与候选读取器"
+      }
+    },
+    {
+      "id": "item_mixer",
+      "kind": "layer",
+      "label": "候选歌曲专用 RankMixer × 4",
+      "function": "逐层交换 token 通道，池化得到可复用的歌曲向量。",
+      "stage": "backbone",
+      "lane": "i",
+      "logic": "每层重排 token 的通道，应用逐 token 的 SwiGLU 和残差。最后对 8 个 token 学习池化权重，将结果映射为同一首歌曲的 256 维物品表示。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 60,
+          "end": 82,
+          "note": "通道交换和 SwiGLU"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 95,
+          "end": 135,
+          "note": "四层 Mixer 与加权池化"
+        }
+      ],
+      "shape": [
+        256
+      ],
+      "anatomy": {
+        "kind": "sequence",
+        "parts": [
+          {
+            "label": "通道重排"
+          },
+          {
+            "label": "SwiGLU"
+          },
+          {
+            "label": "逆重排"
+          },
+          {
+            "label": "残差 FFN"
+          }
+        ],
+        "note": "上述块重复 4 次，再池化为 256 维"
+      }
+    },
+    {
+      "id": "user_tower",
+      "kind": "layer",
+      "label": "用户更新与历史自注意力压缩",
+      "function": "请求内共享。末层由 6 个用户 token 查询 6 个用户位置与 128 个历史位置。",
+      "stage": "backbone",
+      "lane": "u",
+      "logic": "两份首层历史拼成 512 个位置，经两个共享层压到 256、128（完播与收藏各 64）。末层由 6 个用户 token 作 Q，将这 6 个用户位置与 128 个历史位置组成 K/V。更新后的 6 个用户 token 与两份历史各自的掩码均值拼接，映射为请求内共用的 512 维向量。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 104,
+          "end": 115,
+          "note": "四项预算与用户塔配置"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/reference/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 509,
+          "end": 516,
+          "note": "共享历史更新层数"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 409,
+          "end": 448,
+          "note": "终层用户更新与池化读出"
+        }
+      ],
+      "shape": [
+        512
+      ],
+      "anatomy": {
+        "kind": "pyramid",
+        "parts": [
+          {
+            "label": "双路拼接",
+            "value": 512
+          },
+          {
+            "label": "共享层一",
+            "value": 256
+          },
+          {
+            "label": "共享层二",
+            "value": 128
+          }
+        ],
+        "note": "末层用户查询：Q 为 6 个用户，K/V 为 6 个用户 + 128 个历史位置",
+        "axis": "历史槽",
+        "tracks": [
+          {
+            "label": "用户",
+            "size": 6,
+            "reads": [
+              "main"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cross",
+      "kind": "layer",
+      "label": "两层候选交叉注意力 · 完播 / 收藏",
+      "function": "候选分别查询完播、收藏首层保留的 256 个历史位置，每路输出 64 维。",
+      "stage": "backbone",
+      "lane": "c",
+      "logic": "用户塔单独返回 cross_contexts，其中保存完播、收藏各自的首层历史和有效掩码。每个读取器把歌曲 ID 向量、歌手 ID 向量和物品向量投影为候选 Q，将本路 256 个历史位置投影为 K/V。两层四头注意力依次更新 Q，均读取同一份 K/V，并屏蔽无效位置。每首歌最终得到完播、收藏各一个 64 维摘要。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 483,
+          "end": 490,
+          "note": "两路读取器的实参"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 448,
+          "end": 455,
+          "note": "拆出 cross_contexts 与候选查询输入"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 163,
+          "end": 201,
+          "note": "双层注意力与有效位"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 445,
+          "end": 449,
+          "note": "传出 Stem 历史"
+        }
+      ],
+      "shape": [
+        2,
+        64
+      ],
+      "anatomy": {
+        "kind": "sequence",
+        "parts": [
+          {
+            "label": "歌曲、歌手与物品向量组成 Q"
+          },
+          {
+            "label": "第一层注意力与残差更新"
+          },
+          {
+            "label": "第二层再读取同一历史"
+          },
+          {
+            "label": "输出 64 维摘要"
+          }
+        ],
+        "note": "完播、收藏分别运行。两层读同一份首层历史 K/V，每路输出 64 维。"
+      }
+    },
+    {
+      "id": "fusion",
+      "kind": "fusion",
+      "label": "七路表示融合",
+      "function": "拼接请求表示、物品表示、两路历史读出和三组候选交互。",
+      "stage": "backbone",
+      "lane": "c",
+      "logic": "把用户向量按候选展开，和每首歌的物品向量、两路历史摘要、三路匹配向量拼为 1088 维。融合 MLP 先映射为 512 维，再输出 256 维主排序特征。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 491,
+          "end": 507,
+          "note": "七路拼接"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/layers.py",
+          "start": 204,
+          "end": 217,
+          "note": "融合 MLP"
+        }
+      ],
+      "shape": [
+        256
+      ],
+      "anatomy": {
+        "kind": "fusion",
+        "parts": [
+          {
+            "label": "用户",
+            "value": 512
+          },
+          {
+            "label": "物品",
+            "value": 256
+          },
+          {
+            "label": "完播读出",
+            "value": 64
+          },
+          {
+            "label": "收藏读出",
+            "value": 64
+          },
+          {
+            "label": "匹配",
+            "value": 64
+          },
+          {
+            "label": "目标注意力",
+            "value": 64
+          },
+          {
+            "label": "词向量",
+            "value": 64
+          }
+        ],
+        "note": "7 路拼成 1088 维，再经 512 → 256 维 MLP"
+      }
+    },
+    {
+      "id": "predict",
+      "kind": "output",
+      "label": "11 个独立任务头",
+      "function": "每个任务从 256 维融合特征出发，加场景偏置后给出概率。",
+      "stage": "heads",
+      "lane": "c",
+      "logic": "各塔按 256→128→64→1 单独计算，再加偏置 MLP 对应任务的输出。训练保留每任务 logit，同时用 sigmoid 计算候选的预测概率。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 176,
+          "end": 196,
+          "note": "任务塔和偏置"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 578,
+          "end": 597,
+          "note": "主任务概率"
+        }
+      ],
+      "shape": [
+        11
+      ],
+      "anatomy": {
+        "kind": "sequence",
+        "parts": [
+          {
+            "label": "融合向量",
+            "value": 256
+          },
+          {
+            "label": "隐藏层",
+            "value": 128
+          },
+          {
+            "label": "隐藏层",
+            "value": 64
+          },
+          {
+            "label": "logit",
+            "value": 1
+          }
+        ],
+        "note": "每个任务单独计算，11 项分别加偏置并取 sigmoid"
+      }
+    },
+    {
+      "id": "aux",
+      "kind": "branch",
+      "label": "训练辅助目标",
+      "function": "两路召回、序列辅助预测与分场景去噪。",
+      "stage": "heads",
+      "lane": "u",
+      "logic": "用户与物品向量投影后归一化，供完播和收藏召回损失使用。序列辅助头另取两路历史末态、item token 与候选物品特征。去噪头从停止梯度的融合表示出发，按场景选择输出。",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 549,
+          "end": 575,
+          "note": "召回向量与序列辅助输入"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/cross_domain/rough_samplev8/model.py",
+          "start": 598,
+          "end": 615,
+          "note": "按场景去噪"
+        }
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "用户-物品召回"
+          },
+          {
+            "label": "序列预测"
+          },
+          {
+            "label": "场景去噪"
+          }
+        ],
+        "note": "仅训练期参与对应辅助目标"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "request",
+      "to": "user_tokens",
+      "role": "data"
+    },
+    {
+      "from": "request",
+      "to": "match_tokens",
+      "role": "data"
+    },
+    {
+      "from": "songs",
+      "to": "match_tokens",
+      "role": "data"
+    },
+    {
+      "from": "songs",
+      "to": "item_tokens",
+      "role": "data"
+    },
+    {
+      "from": "user_tokens",
+      "to": "stems",
+      "role": "data"
+    },
+    {
+      "from": "stems",
+      "to": "user_tower",
+      "role": "data",
+      "label": "两路各 256 个位置，合并后逐层压缩"
+    },
+    {
+      "from": "item_tokens",
+      "to": "item_mixer",
+      "role": "data"
+    },
+    {
+      "from": "item_mixer",
+      "to": "cross",
+      "role": "data",
+      "label": "构造候选 Q"
+    },
+    {
+      "from": "stems",
+      "to": "cross",
+      "role": "read",
+      "label": "合并前分流，分别保留 256 个历史位置及掩码"
+    },
+    {
+      "from": "songs",
+      "to": "cross",
+      "role": "read",
+      "label": "歌曲和歌手查询 ID"
+    },
+    {
+      "from": "user_tower",
+      "to": "fusion",
+      "role": "data"
+    },
+    {
+      "from": "item_mixer",
+      "to": "fusion",
+      "role": "data"
+    },
+    {
+      "from": "cross",
+      "to": "fusion",
+      "role": "data"
+    },
+    {
+      "from": "match_tokens",
+      "to": "fusion",
+      "role": "data"
+    },
+    {
+      "from": "fusion",
+      "to": "predict",
+      "role": "data"
+    },
+    {
+      "from": "request",
+      "to": "predict",
+      "role": "condition",
+      "label": "输入偏置 MLP"
+    },
+    {
+      "from": "user_tower",
+      "to": "aux",
+      "role": "data",
+      "label": "用户向量、末态历史"
+    },
+    {
+      "from": "item_mixer",
+      "to": "aux",
+      "role": "data"
+    },
+    {
+      "from": "songs",
+      "to": "aux",
+      "role": "read",
+      "label": "序列辅助的物品特征"
+    },
+    {
+      "from": "fusion",
+      "to": "aux",
+      "role": "data",
+      "label": "去噪输入停梯度"
+    }
+  ]
+}

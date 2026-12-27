@@ -1,0 +1,21 @@
+{
+  "route": "zotero_native_fetch",
+  "topic": "音频识别与音频分类",
+  "start_year": 2022,
+  "end_year": 2026,
+  "max_papers": 20,
+  "collection_name": "音频文章",
+  "library_selection": "resolve_actual_target_before_write",
+  "external_search_required": true,
+  "require_native_attachment_fetch_tool": true,
+  "preferred_tool": "add_by_identifier",
+  "save_attachments": true,
+  "strict_download_before_import": false,
+  "verify_after_zotero_save": true,
+  "allow_preprints": false,
+  "overwrite_existing_attachments": false,
+  "auto_delete_metadata_only": false,
+  "local_pdf_staging_required": false,
+  "manual_review_file_required": false,
+  "note": "这是任务意图，不是直接发送给 MCP 的 JSON；参数类型及名称以实时 schema 为准。"
+}

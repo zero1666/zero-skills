@@ -1,0 +1,470 @@
+{
+  "schema": 1,
+  "model": {
+    "title": "精排 RankMixer",
+    "subtitle": "Sparse Scaling · RKV46 Del",
+    "version": "d03bf88a",
+    "config": "默认 3 个 RankMixer 块 · 单候选形状"
+  },
+  "lanes": [
+    {
+      "id": "shared",
+      "label": "共享表示"
+    },
+    {
+      "id": "main",
+      "label": "候选主干"
+    },
+    {
+      "id": "domain",
+      "label": "领域与条件"
+    }
+  ],
+  "stages": [
+    {
+      "id": "input",
+      "label": "输入表示",
+      "function": "将 Embedding、历史兴趣与时钟特征组织为 16 组输入。"
+    },
+    {
+      "id": "tokenize",
+      "label": "领域适配",
+      "function": "选出当前领域表示，与共享 token 逐个融合。",
+      "note": "Daily / AIFM（含 Radar）/ Minister。"
+    },
+    {
+      "id": "mix",
+      "label": "跨 token 建模",
+      "function": "通道重排交换信息，再以逐 token FFN 做非线性变换。",
+      "note": "通道重排 → 残差 / Norm → FFN 768→1536→768（GELU）→ 残差 / Norm。"
+    },
+    {
+      "id": "pool",
+      "label": "聚合",
+      "function": "沿 token 轴求均值，得到每候选向量。"
+    },
+    {
+      "id": "heads",
+      "label": "任务预测",
+      "function": "各任务按自己的权重混合专家；ID 和 VIP 条件调制任务塔。",
+      "note": "14 路含切歌风险辅助任务；另有去噪输出。"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "embedding",
+      "kind": "operation",
+      "label": "Embedding 与投影残差",
+      "function": "用户、候选和交叉特征；部分用户特征叠加小表投影。",
+      "stage": "input",
+      "lane": "shared",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 585,
+          "end": 679,
+          "note": "表示构建与用户稀疏扩展"
+        }
+      ]
+    },
+    {
+      "id": "din",
+      "kind": "operation",
+      "label": "历史池化与目标注意力",
+      "function": "一般历史做池化，DIN 用歌曲／歌手 query 与可用时间差加权。",
+      "stage": "input",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 627,
+          "end": 655,
+          "note": "目标注意力与池化"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/confs/feature_conf_cp_v0_skip_replay_fix_rkv46_del.py",
+          "start": 12,
+          "end": 20,
+          "note": "DIN 最大历史长度 32"
+        }
+      ]
+    },
+    {
+      "id": "clock",
+      "kind": "operation",
+      "label": "兴趣时钟",
+      "function": "由歌手、语言和曲风兴趣分布构造。",
+      "stage": "input",
+      "lane": "domain",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 1020,
+          "end": 1038,
+          "note": "兴趣时钟三组输入"
+        }
+      ]
+    },
+    {
+      "id": "projection",
+      "kind": "operation",
+      "label": "16 组特征投影",
+      "function": "每组拼接后一次线性投影，切为共享与三个领域分片。",
+      "stage": "tokenize",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 681,
+          "end": 710,
+          "note": "分组投影和切片"
+        }
+      ]
+    },
+    {
+      "id": "share",
+      "kind": "tensor",
+      "label": "共享 token",
+      "function": "保留跨领域表示，同时为融合生成权重。",
+      "stage": "tokenize",
+      "lane": "shared",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 697,
+          "end": 707,
+          "note": "共享 token 张量"
+        }
+      ],
+      "shape": [
+        16,
+        768
+      ],
+      "tokens": 16
+    },
+    {
+      "id": "choose",
+      "kind": "branch",
+      "label": "领域 token 选择",
+      "function": "从三个领域分片中选出当前领域。",
+      "stage": "tokenize",
+      "lane": "domain",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 710,
+          "end": 735,
+          "note": "按 domain_f 选领域 token"
+        }
+      ],
+      "shape": [
+        16,
+        768
+      ],
+      "group": "候选库 3 × 16 × 768"
+    },
+    {
+      "id": "blend",
+      "kind": "fusion",
+      "label": "Sigmoid 加权融合",
+      "function": "g × 共享 + (1 − g) × 当前领域；g 来自共享 token。",
+      "stage": "tokenize",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 737,
+          "end": 747,
+          "note": "逐 token 融合公式"
+        }
+      ],
+      "shape": [
+        16,
+        768
+      ]
+    },
+    {
+      "id": "mixer_1",
+      "kind": "layer",
+      "label": "RankMixer 1",
+      "function": "跨 token 交互 + 逐 token FFN。",
+      "stage": "mix",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 749,
+          "end": 779,
+          "note": "单块实际执行顺序"
+        }
+      ],
+      "shape": [
+        16,
+        768
+      ]
+    },
+    {
+      "id": "mixer_2",
+      "kind": "layer",
+      "label": "RankMixer 2",
+      "function": "跨 token 交互 + 逐 token FFN。",
+      "stage": "mix",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 749,
+          "end": 779,
+          "note": "单块实际执行顺序"
+        }
+      ],
+      "shape": [
+        16,
+        768
+      ]
+    },
+    {
+      "id": "mixer_3",
+      "kind": "layer",
+      "label": "RankMixer 3",
+      "function": "跨 token 交互 + 逐 token FFN。",
+      "stage": "mix",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 749,
+          "end": 779,
+          "note": "单块实际执行顺序"
+        }
+      ],
+      "shape": [
+        16,
+        768
+      ]
+    },
+    {
+      "id": "mean",
+      "kind": "aggregate",
+      "label": "Token 均值池化",
+      "function": "对 16 个 token 取均值，供专家网络和任务门控使用。",
+      "stage": "pool",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 779,
+          "end": 779,
+          "note": "沿 token 维取均值"
+        }
+      ],
+      "shape": [
+        768
+      ]
+    },
+    {
+      "id": "experts",
+      "kind": "experts",
+      "label": "共享与领域专家",
+      "function": "每任务读取 3 共享 + 1 当前领域专家。",
+      "stage": "heads",
+      "lane": "shared",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 459,
+          "end": 473,
+          "note": "3 共享、3 领域专家"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 888,
+          "end": 923,
+          "note": "从领域专家选择 1 个"
+        }
+      ],
+      "count": 6,
+      "shape": [
+        4,
+        512
+      ]
+    },
+    {
+      "id": "weights",
+      "kind": "operation",
+      "label": "任务 Softmax 权重",
+      "function": "每个任务从 768 维候选表示生成 4 路权重。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 1000,
+          "end": 1018,
+          "note": "各任务门控网络"
+        }
+      ],
+      "shape": [
+        4
+      ]
+    },
+    {
+      "id": "ids",
+      "kind": "operation",
+      "label": "ID / VIP 条件",
+      "function": "用户、歌曲与歌手 ID；指定任务额外使用 VIP 条件。",
+      "stage": "heads",
+      "lane": "domain",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 784,
+          "end": 803,
+          "note": "任务塔条件"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 978,
+          "end": 998,
+          "note": "VIP 投影受 Minister mask 控制"
+        }
+      ]
+    },
+    {
+      "id": "weighted",
+      "kind": "fusion",
+      "label": "专家加权",
+      "function": "按任务权重加权求和，得到该任务的塔输入。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 795,
+          "end": 799,
+          "note": "专家加权和"
+        }
+      ],
+      "shape": [
+        512
+      ]
+    },
+    {
+      "id": "towers",
+      "kind": "layer",
+      "label": "GateNU 任务塔",
+      "function": "根据专家表示和 ID／VIP 条件调制隐层，再输出 logit。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 925,
+          "end": 956,
+          "note": "任务 MLP 与 GateNU"
+        }
+      ],
+      "group": "512 → 256 → 128 → 1"
+    },
+    {
+      "id": "output",
+      "kind": "output",
+      "label": "任务概率",
+      "function": "13 项主任务和 1 项切歌风险，经 sigmoid 得到概率。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 163,
+          "end": 187,
+          "note": "主任务和辅助任务"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models_tianp/compress_models_v2/MinisterRankCpV0SampleV6_sparse_scaling_deep_rkv46_del.py",
+          "start": 781,
+          "end": 806,
+          "note": "任务概率输出"
+        }
+      ],
+      "count": 14
+    }
+  ],
+  "edges": [
+    {
+      "from": "embedding",
+      "to": "projection"
+    },
+    {
+      "from": "din",
+      "to": "projection"
+    },
+    {
+      "from": "clock",
+      "to": "projection"
+    },
+    {
+      "from": "projection",
+      "to": "share"
+    },
+    {
+      "from": "projection",
+      "to": "choose"
+    },
+    {
+      "from": "share",
+      "to": "blend"
+    },
+    {
+      "from": "choose",
+      "to": "blend"
+    },
+    {
+      "from": "blend",
+      "to": "mixer_1"
+    },
+    {
+      "from": "mixer_1",
+      "to": "mixer_2"
+    },
+    {
+      "from": "mixer_2",
+      "to": "mixer_3"
+    },
+    {
+      "from": "mixer_3",
+      "to": "mean"
+    },
+    {
+      "from": "mean",
+      "to": "experts"
+    },
+    {
+      "from": "mean",
+      "to": "weights",
+      "role": "condition"
+    },
+    {
+      "from": "experts",
+      "to": "weighted"
+    },
+    {
+      "from": "weights",
+      "to": "weighted",
+      "role": "condition"
+    },
+    {
+      "from": "weighted",
+      "to": "towers"
+    },
+    {
+      "from": "ids",
+      "to": "towers",
+      "role": "condition"
+    },
+    {
+      "from": "towers",
+      "to": "output"
+    }
+  ]
+}

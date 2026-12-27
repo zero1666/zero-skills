@@ -1,0 +1,24 @@
+{
+  "topic": "音频识别与音频分类；示例检索计划，不是已检索结果",
+  "queries": [
+    "audio classification",
+    "audio tagging",
+    "sound event detection",
+    "acoustic scene classification"
+  ],
+  "sources": ["crossref", "openalex", "semantic_scholar", "arxiv"],
+  "start_year": 2022,
+  "end_year": 2026,
+  "per_query_limit": 30,
+  "max_downloads": 20,
+  "inclusion_criteria": [
+    "与目标任务直接相关的原始研究或必要的方法论文",
+    "优先正式发表的期刊、会议论文，发表状态由来源核验",
+    "正式版优先，允许明确标注版本的作者接收稿；是否纳入预印本由用户范围决定"
+  ],
+  "exclusion_criteria": [
+    "新闻、营销页面、无可核验原始来源的二手摘要",
+    "与目标音频任务明显不相关的研究"
+  ],
+  "notes": "年份为示例的日历年范围，运行时按用户实际要求更新。每源每查询最多读取30条，不代表只命中30条，也不是穷尽检索。筛选条件由宿主代理执行，脚本不自动作语义判定。"
+}

@@ -1,0 +1,806 @@
+{
+  "schema": 1,
+  "model": {
+    "title": "MinisterRankOneTransV15PrerankV2",
+    "subtitle": "共享用户与历史 · 精排四 token 与粗排单 token",
+    "version": "feature/rynewu · 61bc3fb874e5",
+    "config": "817944656 · 精排推理 · 每请求 200 个候选 · 粗排侧标注适用模式 · Git 分支快照"
+  },
+  "lanes": [
+    {
+      "id": "u",
+      "label": "用户与历史"
+    },
+    {
+      "id": "c",
+      "label": "交互与预测"
+    },
+    {
+      "id": "i",
+      "label": "候选物品"
+    }
+  ],
+  "stages": [
+    {
+      "id": "inputs",
+      "label": "输入特征",
+      "function": "用户及完播、收藏长历史按请求共享，候选按歌曲读取。"
+    },
+    {
+      "id": "tokens",
+      "label": "Tokenizer",
+      "function": "两种候选表示分别服务精排和粗排。"
+    },
+    {
+      "id": "backbone",
+      "label": "序列与特征交叉",
+      "function": "粗精排可读取同一层用户与历史。本作业执行精排通路。"
+    },
+    {
+      "id": "heads",
+      "label": "任务预测头",
+      "function": "本作业输出 11 路精排概率，联合训练另监督 5 个粗排任务。"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "request",
+      "kind": "operation",
+      "label": "请求与双路历史",
+      "function": "用户画像、上下文、完播及收藏各最多 1000 条。",
+      "stage": "inputs",
+      "lane": "u",
+      "logic": "用户字段按请求收集。长序列保留有效位，并拼接歌曲属性、MIR 与静态侧信息残差，分别交给完播和收藏编码器。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1192,
+          "end": 1228,
+          "note": "请求级用户输入"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1308,
+          "end": 1335,
+          "note": "历史和静态特征组装"
+        }
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "完播",
+            "value": 1000
+          },
+          {
+            "label": "收藏",
+            "value": 1000
+          }
+        ],
+        "note": "每路历史的最大事件数"
+      }
+    },
+    {
+      "id": "songs",
+      "kind": "operation",
+      "label": "候选歌曲与交互",
+      "function": "歌曲属性、匹配、短历史注意力、Word2Vec 及 SID。",
+      "stage": "inputs",
+      "lane": "i",
+      "logic": "当前作业把每请求 200 个候选打包送入精排。按歌曲准备静态和交互特征。源码另为粗排 Reader 选择一组较窄的物品及交叉输入。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 212,
+          "end": 250,
+          "note": "粗排物品与交互字段"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1236,
+          "end": 1286,
+          "note": "精排候选属性与交互"
+        }
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "歌曲属性"
+          },
+          {
+            "label": "SID / W2V"
+          },
+          {
+            "label": "历史匹配"
+          }
+        ],
+        "note": "精排作业按请求打包 200 首候选"
+      }
+    },
+    {
+      "id": "user_tokens",
+      "kind": "tensor",
+      "label": "用户 token 与行为序列",
+      "function": "6 个用户 token，完播、收藏序列分别编码。",
+      "stage": "tokens",
+      "lane": "u",
+      "logic": "每组用户特征独立拼接并投影为 512 维。新增用户特征按组作残差。长历史的静态特征残差叠入序列 tokenizer 的首层隐藏表示。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1192,
+          "end": 1228,
+          "note": "用户分组和残差"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 786,
+          "end": 811,
+          "note": "序列 tokenizer 的静态残差"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/confs/feature_conf_cp_1trs_v15_sampleV8.py",
+          "start": 807,
+          "end": 874,
+          "note": "六组用户字段清单"
+        }
+      ],
+      "shape": [
+        6,
+        512
+      ],
+      "anatomy": {
+        "kind": "slots",
+        "parts": [
+          {
+            "label": "画像"
+          },
+          {
+            "label": "上下文"
+          },
+          {
+            "label": "活跃"
+          },
+          {
+            "label": "兴趣序列"
+          },
+          {
+            "label": "收藏序列"
+          },
+          {
+            "label": "负反馈序列"
+          }
+        ],
+        "note": "每个用户 token 宽 512 维"
+      }
+    },
+    {
+      "id": "candidate_tokens",
+      "kind": "tensor",
+      "label": "精排候选 token",
+      "function": "每首歌保留物品、匹配、目标注意力、Word2Vec 四组。",
+      "stage": "tokens",
+      "lane": "c",
+      "logic": "精排对每组候选字段单独投影。物品属性、静态侧信息、注意力、直方图和 SID 匹配残差加到对应组，再堆叠四个 512 维 token，与同请求的用户和历史一起进入双 Stem。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1236,
+          "end": 1286,
+          "note": "四类候选 token"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1299,
+          "end": 1306,
+          "note": "恢复每请求候选维度"
+        }
+      ],
+      "shape": [
+        4,
+        512
+      ],
+      "anatomy": {
+        "kind": "slots",
+        "parts": [
+          {
+            "label": "物品",
+            "value": 512
+          },
+          {
+            "label": "匹配",
+            "value": 512
+          },
+          {
+            "label": "目标注意力",
+            "value": 512
+          },
+          {
+            "label": "词向量",
+            "value": 512
+          }
+        ],
+        "note": "每首 4 个语义 token，各宽 512 维"
+      }
+    },
+    {
+      "id": "narrow_token",
+      "kind": "tensor",
+      "label": "粗排候选 token · 条件分支",
+      "function": "联合训练或粗排推理时，每首歌压为一个窄 token。",
+      "stage": "tokens",
+      "lane": "i",
+      "logic": "拼接粗排物品与交叉字段、SID、Word2Vec、静态侧信息、MIR 和短序列注意力。粗排 tokenizer 为每首歌生成一个 256 维状态。作业 817944656 的精排推理配置跳过此分支。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 421,
+          "end": 455,
+          "note": "Reader 的构建条件和宽度"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1335,
+          "end": 1355,
+          "note": "粗排输入与模式分流"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15_prerank/modules.py",
+          "start": 448,
+          "end": 475,
+          "note": "单个候选 token 的初始化"
+        }
+      ],
+      "shape": [
+        1,
+        256
+      ],
+      "anatomy": {
+        "kind": "fusion",
+        "parts": [
+          {
+            "label": "歌曲与交叉字段"
+          },
+          {
+            "label": "短序列匹配"
+          },
+          {
+            "label": "静态歌曲属性"
+          }
+        ],
+        "note": "投影为 1 个 256 维粗排 token"
+      },
+      "conditional": true
+    },
+    {
+      "id": "stems",
+      "kind": "layer",
+      "label": "完播与收藏首层 · 候选开始读历史",
+      "function": "两路独立编码用户、候选及历史，各保留 256 个历史位置。",
+      "stage": "backbone",
+      "lane": "u",
+      "logic": "精排把同一用户、候选分别送入完播和收藏 Stem，候选先在各自历史中读取信息。两个来源的用户和候选分别做线性合并，历史加来源 embedding 后连为 512 槽。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 603,
+          "end": 636,
+          "note": "单路 Stem 计算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 686,
+          "end": 699,
+          "note": "分别编码及状态合并"
+        }
+      ],
+      "shape": [
+        2,
+        256,
+        512
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "完播",
+            "value": 256
+          },
+          {
+            "label": "收藏",
+            "value": 256
+          }
+        ],
+        "note": "候选在每路首层已更新。两路候选状态合并，历史各保留 256 个位置。"
+      }
+    },
+    {
+      "id": "shared",
+      "kind": "layer",
+      "label": "三层共享历史与精排候选更新",
+      "function": "用户更新 6 个 token。每首歌更新 4 个 token，历史按来源各取一半。",
+      "stage": "backbone",
+      "lane": "c",
+      "logic": "每层先从入口历史计算共享 KV。用户 token 读取用户 KV 和投影后的历史 KV。每首候选的四个 query 读取入口用户和历史的原始上下文，经残差与 FFN 更新本首歌曲的表示。与此同时，两路历史各取等额前缀作为 query，读取完整入口历史。三路的新状态一起传入下一层，候选只更新自身。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 345,
+          "end": 349,
+          "note": "历史预算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 703,
+          "end": 736,
+          "note": "共享层循环和残差"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+          "start": 279,
+          "end": 337,
+          "note": "候选读取原始上下文，用户读取共享 KV"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 231,
+          "end": 251,
+          "note": "两路前缀 query 读取完整历史"
+        }
+      ],
+      "shape": [
+        64,
+        512
+      ],
+      "anatomy": {
+        "kind": "pyramid",
+        "parts": [
+          {
+            "label": "输入",
+            "value": 512
+          },
+          {
+            "label": "共享层一",
+            "value": 256
+          },
+          {
+            "label": "共享层二",
+            "value": 128
+          },
+          {
+            "label": "共享层三",
+            "value": 64
+          }
+        ],
+        "note": "历史槽数。每层用户与候选读取同一层入口状态",
+        "axis": "历史槽",
+        "tracks": [
+          {
+            "label": "用户",
+            "size": 6,
+            "reads": [
+              "main"
+            ]
+          },
+          {
+            "label": "每首候选",
+            "size": 4,
+            "reads": [
+              "main",
+              "用户"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "readout",
+      "kind": "aggregate",
+      "label": "末层候选读出",
+      "function": "再更新一次精排候选，将 4×512 映射为 1024 维。",
+      "stage": "backbone",
+      "lane": "c",
+      "logic": "终层固定用户与历史上下文，仅更新候选。将同一首歌的四个候选 token 展平为 2048 维，通过读出投影，再整理为每候选一行的 MMoE 输入。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 703,
+          "end": 727,
+          "note": "末层跳过历史更新"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 750,
+          "end": 753,
+          "note": "候选读出"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1356,
+          "end": 1367,
+          "note": "本作业精排调用路径"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 595,
+          "end": 601,
+          "note": "展平读出投影的输入输出维度"
+        }
+      ],
+      "shape": [
+        1024
+      ],
+      "anatomy": {
+        "kind": "sequence",
+        "parts": [
+          {
+            "label": "单个 token",
+            "value": 512
+          },
+          {
+            "label": "四个拼接",
+            "value": 2048
+          },
+          {
+            "label": "候选读出",
+            "value": 1024
+          }
+        ],
+        "note": "末层固定用户及历史，只更新候选"
+      }
+    },
+    {
+      "id": "reader",
+      "kind": "layer",
+      "label": "逐层粗排 Reader · 条件分支",
+      "function": "单候选 token 用 4 个查询头读取公共用户和历史。",
+      "stage": "backbone",
+      "lane": "i",
+      "logic": "联合训练和粗排推理会运行窄 Reader。两个来源各先读一次，再沿共享层逐层读取当层的用户和历史。4 个查询头共用 2 个 KV 头，经门控残差和窄 FFN 更新候选。粗排和精排各自保存候选状态。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15_prerank/modules.py",
+          "start": 490,
+          "end": 524,
+          "note": "双 Stem 的读入与合并"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15_prerank/modules.py",
+          "start": 533,
+          "end": 574,
+          "note": "共享层的两条候选通路"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15_prerank_v2/modules.py",
+          "start": 37,
+          "end": 86,
+          "note": "V2 GQA 与 FFN"
+        }
+      ],
+      "shape": [
+        256
+      ],
+      "anatomy": {
+        "kind": "sequence",
+        "parts": [
+          {
+            "label": "单候选 Q"
+          },
+          {
+            "label": "读取用户与历史"
+          },
+          {
+            "label": "门控残差"
+          },
+          {
+            "label": "窄 FFN"
+          }
+        ],
+        "note": "候选宽 256 维，4 个 Q 头共用 2 个 KV 头"
+      },
+      "conditional": true
+    },
+    {
+      "id": "experts",
+      "kind": "experts",
+      "label": "精排专家路由",
+      "function": "按任务混合 3 个共享专家、1 个场景专家、1 个任务专家。",
+      "stage": "heads",
+      "lane": "c",
+      "logic": "1024 维读出同时送到专家组和各任务的门。每个任务使用对应场景专家，并将三位共享专家和本任务私有专家一起按门权重加权，得到该任务的 256 维表示。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1436,
+          "end": 1469,
+          "note": "按任务混合专家"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1522,
+          "end": 1544,
+          "note": "按领域选择专家"
+        }
+      ],
+      "shape": [
+        256
+      ],
+      "anatomy": {
+        "kind": "experts",
+        "parts": [
+          {
+            "label": "共享专家",
+            "value": 3
+          },
+          {
+            "label": "当前场景",
+            "value": 1
+          },
+          {
+            "label": "任务私有",
+            "value": 1
+          }
+        ],
+        "note": "每任务混合 5 位专家，输出 256 维"
+      }
+    },
+    {
+      "id": "fine_scores",
+      "kind": "output",
+      "label": "11 路精排概率 · 本作业",
+      "function": "带 ID、VIP 门控的任务塔加独立偏置，每任务输出 B×200。",
+      "stage": "heads",
+      "lane": "c",
+      "logic": "各任务塔同时使用路由后的向量、用户/歌曲/歌手 ID 和 VIP 条件。每任务 logit 加独立偏置，再经 sigmoid 得概率，按请求恢复 200 个候选。图中省略批维 B。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1436,
+          "end": 1456,
+          "note": "ID 与 VIP 条件"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1470,
+          "end": 1491,
+          "note": "任务塔、偏置及概率"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 252,
+          "end": 257,
+          "note": "精排任务塔宽度"
+        }
+      ],
+      "shape": [
+        11,
+        200
+      ],
+      "anatomy": {
+        "kind": "sequence",
+        "parts": [
+          {
+            "label": "专家混合",
+            "value": 256
+          },
+          {
+            "label": "隐藏层",
+            "value": 256
+          },
+          {
+            "label": "隐藏层",
+            "value": 128
+          },
+          {
+            "label": "logit",
+            "value": 1
+          }
+        ],
+        "note": "每任务加偏置，sigmoid 后恢复每请求 200 项"
+      }
+    },
+    {
+      "id": "coarse_scores",
+      "kind": "output",
+      "label": "5 路粗排输出 · 条件分支",
+      "function": "粗排推理返回概率，联合训练使用相同五个任务的 logits。",
+      "stage": "heads",
+      "lane": "i",
+      "logic": "窄 Reader 对 FP、收藏、完播、前台完播和切歌分别给出一个值。粗排推理直接返回这五个 sigmoid 概率，联合训练将五组 logit 交给监督与蒸馏损失。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 197,
+          "end": 203,
+          "note": "五个粗排目标"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 1599,
+          "end": 1613,
+          "note": "训练与粗排推理的不同输出"
+        }
+      ],
+      "shape": [
+        5
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "FP"
+          },
+          {
+            "label": "收藏"
+          },
+          {
+            "label": "完播"
+          },
+          {
+            "label": "前台完播"
+          },
+          {
+            "label": "切歌"
+          }
+        ],
+        "note": "每首候选输出 5 项"
+      },
+      "conditional": true
+    },
+    {
+      "id": "distill",
+      "kind": "operation",
+      "label": "同任务蒸馏 · 仅联合训练",
+      "function": "粗排同时拟合真实标签和精排同名任务的软目标。",
+      "stage": "heads",
+      "lane": "i",
+      "logic": "每个粗排任务在有效样本上计算标签 BCE。再对同名精排 logit 停止梯度并做均值中心化和温度变换，以其概率监督粗排。默认温度 0.5，两个损失相加。梯度仍可从粗排 Reader 经其输入到共享表示。",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15_prerank/loss.py",
+          "start": 79,
+          "end": 112,
+          "note": "硬标签与精排教师 logit"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15PrerankV2.py",
+          "start": 113,
+          "end": 117,
+          "note": "默认权重与温度"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15_prerank/modules.py",
+          "start": 490,
+          "end": 505,
+          "note": "粗排使用激活中的共享表示"
+        }
+      ],
+      "anatomy": {
+        "kind": "parallel",
+        "parts": [
+          {
+            "label": "真实标签 BCE"
+          },
+          {
+            "label": "精排软目标 BCE"
+          }
+        ],
+        "note": "教师 logit 停梯度，默认蒸馏温度 0.5"
+      },
+      "conditional": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "request",
+      "to": "user_tokens",
+      "role": "data"
+    },
+    {
+      "from": "request",
+      "to": "candidate_tokens",
+      "role": "data"
+    },
+    {
+      "from": "songs",
+      "to": "candidate_tokens",
+      "role": "data"
+    },
+    {
+      "from": "request",
+      "to": "narrow_token",
+      "role": "data"
+    },
+    {
+      "from": "songs",
+      "to": "narrow_token",
+      "role": "data"
+    },
+    {
+      "from": "user_tokens",
+      "to": "stems",
+      "role": "data",
+      "label": "本请求用户与对应来源历史"
+    },
+    {
+      "from": "candidate_tokens",
+      "to": "stems",
+      "role": "data",
+      "label": "每首歌 4 个候选 token 作 Q"
+    },
+    {
+      "from": "stems",
+      "to": "shared",
+      "role": "data"
+    },
+    {
+      "from": "shared",
+      "to": "readout",
+      "role": "data",
+      "label": "四个候选、六个用户及 64 个历史槽"
+    },
+    {
+      "from": "narrow_token",
+      "to": "reader",
+      "role": "data"
+    },
+    {
+      "from": "stems",
+      "to": "reader",
+      "role": "read",
+      "label": "读取各 Stem 的入口用户与历史"
+    },
+    {
+      "from": "shared",
+      "to": "reader",
+      "role": "read",
+      "label": "逐层读取入口用户与历史"
+    },
+    {
+      "from": "readout",
+      "to": "experts",
+      "role": "data"
+    },
+    {
+      "from": "request",
+      "to": "experts",
+      "role": "condition",
+      "label": "领域选择"
+    },
+    {
+      "from": "experts",
+      "to": "fine_scores",
+      "role": "data"
+    },
+    {
+      "from": "songs",
+      "to": "fine_scores",
+      "role": "condition",
+      "label": "物品 ID / 歌手 ID / VIP"
+    },
+    {
+      "from": "request",
+      "to": "fine_scores",
+      "role": "condition",
+      "label": "用户 ID / VIP 和偏置输入"
+    },
+    {
+      "from": "reader",
+      "to": "coarse_scores",
+      "role": "data"
+    },
+    {
+      "from": "coarse_scores",
+      "to": "distill",
+      "role": "data",
+      "label": "联合训练的粗排 logit"
+    },
+    {
+      "from": "fine_scores",
+      "to": "distill",
+      "role": "read",
+      "label": "联合训练的同名精排 logit"
+    }
+  ]
+}

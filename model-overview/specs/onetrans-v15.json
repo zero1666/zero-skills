@@ -1,0 +1,1156 @@
+{
+  "schema": 1,
+  "model": {
+    "title": "OneTrans V15",
+    "subtitle": "双历史编码 · 共享序列骨干 · 多任务预测",
+    "version": "018bbf1174db",
+    "config": "固定提交源码配置 · 省略批维"
+  },
+  "lanes": [
+    {
+      "id": "comp",
+      "label": "完播与请求通路"
+    },
+    {
+      "id": "main",
+      "label": "共享骨干与预测"
+    },
+    {
+      "id": "favo",
+      "label": "收藏与候选通路"
+    }
+  ],
+  "stages": [
+    {
+      "id": "input",
+      "label": "输入表示",
+      "function": "把特征分组为 token，并编码两路历史。",
+      "note": "用户 token 请求内共享；候选 token 按每首歌构建。"
+    },
+    {
+      "id": "stems",
+      "label": "双路历史编码",
+      "function": "完播和收藏分别编码，各保留 256 槽。"
+    },
+    {
+      "id": "shared",
+      "label": "共享骨干",
+      "function": "逐层压缩历史，更新用户，并供候选读取。",
+      "note": "候选内部做 Token mixing / FFN，候选间无注意力，不写共享 KV。"
+    },
+    {
+      "id": "readout",
+      "label": "候选读出",
+      "function": "终层固定用户和历史，只更新候选。"
+    },
+    {
+      "id": "heads",
+      "label": "任务预测",
+      "function": "各任务按领域选择专家，再加权并输出概率。"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "tensor",
+      "label": "用户特征 token",
+      "function": "身份、上下文、活跃度和三组序列。",
+      "stage": "input",
+      "lane": "comp",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/confs/feature_conf_cp_1trs_v15.py",
+          "start": 630,
+          "end": 701,
+          "note": "用户 token 分组"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 395,
+          "end": 401,
+          "note": "Tokenizer 输出宽 512"
+        }
+      ],
+      "shape": [
+        6,
+        512
+      ],
+      "tokens": 6
+    },
+    {
+      "id": "history",
+      "kind": "tensor",
+      "label": "完播与收藏历史",
+      "function": "两路历史经序列投影，保留有效槽掩码。",
+      "stage": "input",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/confs/feature_conf_cp_1trs_v15.py",
+          "start": 902,
+          "end": 905,
+          "note": "两个来源的长度限制"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 598,
+          "end": 615,
+          "note": "序列投影和 mask"
+        }
+      ],
+      "shape": [
+        2,
+        1000,
+        512
+      ],
+      "group": "每路最多 1000 槽"
+    },
+    {
+      "id": "candidate",
+      "kind": "tensor",
+      "label": "候选特征 token",
+      "function": "物品、交叉、目标注意力、Word2Vec / SID。",
+      "stage": "input",
+      "lane": "favo",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/confs/feature_conf_cp_1trs_v15.py",
+          "start": 764,
+          "end": 799,
+          "note": "HELIX 候选分组"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 402,
+          "end": 405,
+          "note": "每候选 tokenizer"
+        }
+      ],
+      "shape": [
+        4,
+        512
+      ],
+      "tokens": 4
+    },
+    {
+      "id": "comp_stem",
+      "kind": "layer",
+      "label": "完播 Stem",
+      "function": "编码历史，更新用户与候选",
+      "stage": "stems",
+      "lane": "comp",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 598,
+          "end": 630,
+          "note": "每路 stem 独立执行"
+        }
+      ],
+      "shape": [
+        256,
+        512
+      ]
+    },
+    {
+      "id": "favo_stem",
+      "kind": "layer",
+      "label": "收藏 Stem",
+      "function": "编码历史，更新用户与候选",
+      "stage": "stems",
+      "lane": "favo",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 598,
+          "end": 630,
+          "note": "每路 stem 独立执行"
+        }
+      ],
+      "shape": [
+        256,
+        512
+      ]
+    },
+    {
+      "id": "merge",
+      "kind": "fusion",
+      "label": "合并两路状态",
+      "function": "用户和候选分别线性合并；历史与 mask 拼接。",
+      "stage": "stems",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 676,
+          "end": 688,
+          "note": "两路 stem 的合并方式"
+        }
+      ],
+      "shape": [
+        512,
+        512
+      ],
+      "group": "历史形状"
+    },
+    {
+      "id": "shared_1",
+      "kind": "layer",
+      "label": "共享层 1",
+      "function": "压缩历史 512 → 256，同时更新用户和候选。",
+      "stage": "shared",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 324,
+          "end": 324,
+          "note": "历史预算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 694,
+          "end": 724,
+          "note": "共享层读取和更新状态"
+        }
+      ],
+      "shape": [
+        256,
+        512
+      ],
+      "detail": {
+        "title": "OneTrans V15 · 共享层 1",
+        "subtitle": "旧状态供三路读取 · 之后交接更新状态",
+        "config": "B = 请求批量，C = 每请求候选数；形状来自源码配置",
+        "lanes": [
+          {
+            "id": "user",
+            "label": "用户更新"
+          },
+          {
+            "id": "shared",
+            "label": "投影 KV / 有效位"
+          },
+          {
+            "id": "history",
+            "label": "历史压缩"
+          },
+          {
+            "id": "candidate",
+            "label": "候选更新"
+          }
+        ],
+        "stages": [
+          {
+            "id": "inputs",
+            "label": "层入口",
+            "function": "从双路合并节点接收同一层输入快照。",
+            "note": "候选有效位虽作为参数传入，生产优化块丢弃它；其下游损失掩码不在本层。"
+          },
+          {
+            "id": "memory",
+            "label": "准备读取",
+            "function": "共享投影 KV 服务用户与历史；候选另读原始上下文。",
+            "note": "先用旧历史构造投影 KV。候选不会写回用户状态或共享 KV。"
+          },
+          {
+            "id": "attention",
+            "label": "三路注意力",
+            "function": "先完成候选／用户块，再调用历史压缩；三路均只读本层输入。",
+            "note": "头宽 128。历史双向读取，不应用跨来源 RoPE。"
+          },
+          {
+            "id": "updates",
+            "label": "内部残差",
+            "function": "门控注意力后做输出投影和残差，再做各自 FFN。",
+            "note": "候选／用户整个块先于历史压缩。用户与候选启用 Gate-Up Norm，历史未启用。首共享层无跨层残差。"
+          },
+          {
+            "id": "outputs",
+            "label": "层出口",
+            "function": "把更新后的用户、候选、历史及有效位交给共享层 2。",
+            "note": "总览的 256 × 512 只标历史输出，省略 B。"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "u_in",
+            "kind": "tensor",
+            "label": "输入用户状态",
+            "function": "两路 stem 的用户状态合并后传入。",
+            "stage": "inputs",
+            "lane": "user",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 676,
+                "end": 681,
+                "note": "stem 与用户状态合并"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/confs/feature_conf_cp_1trs_v15.py",
+                "start": 630,
+                "end": 701,
+                "note": "六个用户 token 分组"
+              }
+            ],
+            "shape": [
+              "B",
+              6,
+              512
+            ]
+          },
+          {
+            "id": "h_in",
+            "kind": "tensor",
+            "label": "输入历史状态",
+            "function": "完播 256 槽与收藏 256 槽拼接；加来源 embedding 后屏蔽 padding。",
+            "stage": "inputs",
+            "lane": "history",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 676,
+                "end": 689,
+                "note": "按来源加 embedding、mask 并拼接"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+                "start": 324,
+                "end": 324,
+                "note": "总历史预算 512"
+              }
+            ],
+            "shape": [
+              "B",
+              512,
+              512
+            ]
+          },
+          {
+            "id": "m_in",
+            "kind": "tensor",
+            "label": "输入历史有效掩码",
+            "function": "两路有效位拼接，布尔型；True 表示有效历史槽。",
+            "stage": "inputs",
+            "lane": "shared",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 682,
+                "end": 689,
+                "note": "拼接两个来源的有效位"
+              }
+            ],
+            "shape": [
+              "B",
+              512
+            ]
+          },
+          {
+            "id": "c_in",
+            "kind": "tensor",
+            "label": "输入候选状态",
+            "function": "每候选四个 token。块入口实际展平为 [B,4C,512]；图中保留等价的分组形状。",
+            "stage": "inputs",
+            "lane": "candidate",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 663,
+                "end": 681,
+                "note": "候选 token 展平与 stem 合并"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+                "start": 272,
+                "end": 282,
+                "note": "块内恢复候选分组"
+              }
+            ],
+            "shape": [
+              "B",
+              "C",
+              4,
+              512
+            ]
+          },
+          {
+            "id": "kv",
+            "kind": "operation",
+            "label": "投影共享历史 KV",
+            "function": "全长历史做 RMSNorm 和 KV 投影。K 按头归一化；V 经 sigmoid 门控。归一化历史也供历史 Q。",
+            "stage": "memory",
+            "lane": "shared",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 694,
+                "end": 702,
+                "note": "用本层输入历史构造一次 history_context"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/onetrans_networks/backbone.py",
+                "start": 96,
+                "end": 140,
+                "note": "返回 normalized、key、value"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 759,
+                "end": 780,
+                "note": "2 个 KV 头"
+              }
+            ],
+            "shape": [
+              "B",
+              512,
+              2,
+              128
+            ],
+            "group": "每个 K 或 V"
+          },
+          {
+            "id": "raw",
+            "kind": "operation",
+            "label": "候选的原始上下文",
+            "function": "拼接输入用户与历史成 518 槽，拆成四头；K 做头内 RMSNorm，V 保持原值。掩码为 6 个有效用户位 + 历史有效位。",
+            "stage": "memory",
+            "lane": "candidate",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 41,
+                "end": 72,
+                "note": "候选读取 raw memory 并保留 raw V"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 759,
+                "end": 780,
+                "note": "生产使用 raw 候选上下文"
+              }
+            ],
+            "shape": [
+              "B",
+              518,
+              4,
+              128
+            ],
+            "group": "每个 K 或 V"
+          },
+          {
+            "id": "prefix",
+            "kind": "branch",
+            "label": "每路保留前 128 槽",
+            "function": "对原始历史残差和有效掩码取各来源前 128 槽；历史 Q 使用同样位置的归一化历史。",
+            "stage": "memory",
+            "lane": "history",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 32,
+                "end": 38,
+                "note": "按来源前缀切片"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 232,
+                "end": 240,
+                "note": "query_valid、kept 和 query_input 对齐"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+                "start": 324,
+                "end": 324,
+                "note": "首共享层输出总槽位 256"
+              }
+            ]
+          },
+          {
+            "id": "ua",
+            "kind": "layer",
+            "label": "用户 GQA 更新",
+            "function": "用户 Q/K 按头归一化，用户 V 经门控。Q 读拼接的用户 KV 与投影历史 KV：4 Q 头、2 KV 头；历史按掩码读取。",
+            "stage": "attention",
+            "lane": "user",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+                "start": 291,
+                "end": 333,
+                "note": "用户 Q 读本层用户和投影历史 KV"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/onetrans_networks/backbone.py",
+                "start": 941,
+                "end": 973,
+                "note": "用户投影与 V 门控"
+              }
+            ],
+            "shape": [
+              "B",
+              6,
+              512
+            ]
+          },
+          {
+            "id": "ca",
+            "kind": "layer",
+            "label": "候选轻量注意力",
+            "function": "从各候选 token 投影并归一化 Q。用 4 个 Q 头读取原始用户／历史上下文；无候选间注意力，不写共享 KV。",
+            "stage": "attention",
+            "lane": "candidate",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+                "start": 270,
+                "end": 290,
+                "note": "候选 Q 只读取 projection_free_context"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 56,
+                "end": 72,
+                "note": "候选读取 K/V 和有效位"
+              }
+            ],
+            "shape": [
+              "B",
+              "C",
+              4,
+              512
+            ]
+          },
+          {
+            "id": "ha",
+            "kind": "layer",
+            "label": "历史双向 GQA",
+            "function": "256 个前缀 Q 读取全部 512 槽投影历史 KV；4 个 Q 头、2 个 KV 头。屏蔽无效键，全空请求保留槽 0 防止空读。",
+            "stage": "attention",
+            "lane": "history",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 188,
+                "end": 207,
+                "note": "双向，不做跨来源 RoPE"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 232,
+                "end": 258,
+                "note": "前缀查询读全长历史与 mask"
+              }
+            ],
+            "shape": [
+              "B",
+              256,
+              512
+            ]
+          },
+          {
+            "id": "u_ffn",
+            "kind": "layer",
+            "label": "用户门控、残差与 FFN",
+            "function": "注意力结果经 sigmoid 门控和输出投影，加回输入用户；逐 token SwiGLU 隐宽 1024，再做 FFN 残差。",
+            "stage": "updates",
+            "lane": "user",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+                "start": 342,
+                "end": 348,
+                "note": "门控、注意力残差和用户 FFN 残差"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+                "start": 151,
+                "end": 158,
+                "note": "用户 FFN 归一化"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 784,
+                "end": 799,
+                "note": "用户 FFN 隐宽 1024"
+              }
+            ],
+            "shape": [
+              "B",
+              6,
+              512
+            ]
+          },
+          {
+            "id": "c_ffn",
+            "kind": "layer",
+            "label": "候选门控、混合与 FFN",
+            "function": "门控后的注意力投影加回原候选。归一化后仅混合同一候选的 4 个 token，逐 token SwiGLU 隐宽 512，最后加残差。",
+            "stage": "updates",
+            "lane": "candidate",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+                "start": 334,
+                "end": 341,
+                "note": "门控和注意力残差"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+                "start": 186,
+                "end": 210,
+                "note": "每候选混合与 SwiGLU 残差"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 784,
+                "end": 799,
+                "note": "候选 FFN 隐宽 512"
+              }
+            ],
+            "shape": [
+              "B",
+              "C",
+              4,
+              512
+            ]
+          },
+          {
+            "id": "h_ffn",
+            "kind": "layer",
+            "label": "历史门控、残差与 FFN",
+            "function": "门控后投影加回前缀历史；归一化后做 SwiGLU（首层隐宽 128）和残差，最终将无效查询位置清零。",
+            "stage": "updates",
+            "lane": "history",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 259,
+                "end": 263,
+                "note": "attention gate、两次残差和输出 mask"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 505,
+                "end": 515,
+                "note": "首共享层 FFN 宽度选取"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 784,
+                "end": 799,
+                "note": "512 除以 4 得首层 FFN 隐宽"
+              }
+            ],
+            "shape": [
+              "B",
+              256,
+              512
+            ]
+          },
+          {
+            "id": "u_out",
+            "kind": "tensor",
+            "label": "输出用户状态",
+            "function": "更新后的六个用户 token 传给共享层 2。",
+            "stage": "outputs",
+            "lane": "user",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 694,
+                "end": 713,
+                "note": "首共享层输出用户状态，无跨层跳连"
+              }
+            ],
+            "shape": [
+              "B",
+              6,
+              512
+            ]
+          },
+          {
+            "id": "c_out",
+            "kind": "tensor",
+            "label": "输出候选状态",
+            "function": "每候选四个 token 传给共享层 2；内部仍为 [B,4C,512]。",
+            "stage": "outputs",
+            "lane": "candidate",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/ffn.py",
+                "start": 334,
+                "end": 348,
+                "note": "候选分组更新并展平"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 694,
+                "end": 713,
+                "note": "首共享层无跨层跳连"
+              }
+            ],
+            "shape": [
+              "B",
+              "C",
+              4,
+              512
+            ]
+          },
+          {
+            "id": "h_out",
+            "kind": "tensor",
+            "label": "输出历史状态",
+            "function": "完播 128 槽与收藏 128 槽，供共享层 2 读取。",
+            "stage": "outputs",
+            "lane": "history",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 259,
+                "end": 263,
+                "note": "输出按 query_valid 清零"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 714,
+                "end": 726,
+                "note": "更新后历史交下一层"
+              }
+            ],
+            "shape": [
+              "B",
+              256,
+              512
+            ]
+          },
+          {
+            "id": "m_out",
+            "kind": "tensor",
+            "label": "输出历史有效掩码",
+            "function": "按相同前缀截取并拼接后的布尔掩码。",
+            "stage": "outputs",
+            "lane": "shared",
+            "evidence": [
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 232,
+                "end": 235,
+                "note": "取有效位前缀"
+              },
+              {
+                "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+                "start": 261,
+                "end": 263,
+                "note": "返回 query_valid"
+              }
+            ],
+            "shape": [
+              "B",
+              256
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "from": "h_in",
+            "to": "kv"
+          },
+          {
+            "from": "h_in",
+            "to": "raw",
+            "role": "read"
+          },
+          {
+            "from": "u_in",
+            "to": "raw",
+            "role": "read"
+          },
+          {
+            "from": "m_in",
+            "to": "raw",
+            "role": "condition"
+          },
+          {
+            "from": "h_in",
+            "to": "prefix"
+          },
+          {
+            "from": "m_in",
+            "to": "prefix",
+            "role": "condition"
+          },
+          {
+            "from": "kv",
+            "to": "prefix",
+            "role": "read"
+          },
+          {
+            "from": "u_in",
+            "to": "ua"
+          },
+          {
+            "from": "kv",
+            "to": "ua",
+            "role": "read"
+          },
+          {
+            "from": "m_in",
+            "to": "ua",
+            "role": "condition"
+          },
+          {
+            "from": "c_in",
+            "to": "ca"
+          },
+          {
+            "from": "raw",
+            "to": "ca",
+            "role": "read"
+          },
+          {
+            "from": "prefix",
+            "to": "ha"
+          },
+          {
+            "from": "kv",
+            "to": "ha",
+            "role": "read"
+          },
+          {
+            "from": "m_in",
+            "to": "ha",
+            "role": "condition"
+          },
+          {
+            "from": "ua",
+            "to": "u_ffn"
+          },
+          {
+            "from": "u_in",
+            "to": "u_ffn",
+            "role": "read"
+          },
+          {
+            "from": "ca",
+            "to": "c_ffn"
+          },
+          {
+            "from": "c_in",
+            "to": "c_ffn",
+            "role": "read"
+          },
+          {
+            "from": "ha",
+            "to": "h_ffn"
+          },
+          {
+            "from": "prefix",
+            "to": "h_ffn",
+            "role": "read"
+          },
+          {
+            "from": "u_ffn",
+            "to": "u_out"
+          },
+          {
+            "from": "c_ffn",
+            "to": "c_out"
+          },
+          {
+            "from": "h_ffn",
+            "to": "h_out"
+          },
+          {
+            "from": "prefix",
+            "to": "m_out",
+            "role": "condition"
+          }
+        ],
+        "boundary": {
+          "inputs": [
+            "u_in",
+            "h_in",
+            "m_in",
+            "c_in"
+          ],
+          "outputs": [
+            "u_out",
+            "h_out",
+            "m_out",
+            "c_out"
+          ],
+          "primary_output": "h_out"
+        }
+      }
+    },
+    {
+      "id": "shared_2",
+      "kind": "layer",
+      "label": "共享层 2",
+      "function": "历史压缩 256 → 128。 更新用户；候选读取上下文。",
+      "stage": "shared",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 324,
+          "end": 324,
+          "note": "历史预算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 694,
+          "end": 724,
+          "note": "共享层读取和更新状态"
+        }
+      ],
+      "shape": [
+        128,
+        512
+      ]
+    },
+    {
+      "id": "shared_3",
+      "kind": "layer",
+      "label": "共享层 3",
+      "function": "历史压缩 128 → 64。 更新用户；候选读取上下文。",
+      "stage": "shared",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 324,
+          "end": 324,
+          "note": "历史预算"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 694,
+          "end": 724,
+          "note": "共享层读取和更新状态"
+        }
+      ],
+      "shape": [
+        64,
+        512
+      ]
+    },
+    {
+      "id": "terminal",
+      "kind": "layer",
+      "label": "末层候选更新",
+      "function": "读取用户和最后 64 槽历史，不再更新两者。",
+      "stage": "readout",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 504,
+          "end": 551,
+          "note": "最后一个候选块不更新用户"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 694,
+          "end": 724,
+          "note": "终层跳过历史更新"
+        }
+      ],
+      "shape": [
+        4,
+        512
+      ]
+    },
+    {
+      "id": "linear",
+      "kind": "aggregate",
+      "label": "候选读出",
+      "function": "4 个 token 展平为 2048，再投影至 1024。",
+      "stage": "readout",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 590,
+          "end": 596,
+          "note": "读出投影"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/subnetworks/onetrans_v15/backbone.py",
+          "start": 740,
+          "end": 742,
+          "note": "候选展平"
+        }
+      ],
+      "shape": [
+        1024
+      ]
+    },
+    {
+      "id": "common",
+      "kind": "experts",
+      "label": "共享与场景专家",
+      "function": "每个任务取 3 个共享专家和 1 个当前场景专家。",
+      "stage": "heads",
+      "lane": "comp",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 258,
+          "end": 269,
+          "note": "共享和场景专家定义"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 954,
+          "end": 974,
+          "note": "场景选择"
+        }
+      ],
+      "count": 6
+    },
+    {
+      "id": "private",
+      "kind": "experts",
+      "label": "任务专属专家",
+      "function": "每个任务只使用自己的专属专家。",
+      "stage": "heads",
+      "lane": "favo",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 258,
+          "end": 265,
+          "note": "按任务创建专家"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 878,
+          "end": 899,
+          "note": "门控加权包含专属专家"
+        }
+      ],
+      "count": 11
+    },
+    {
+      "id": "task",
+      "kind": "fusion",
+      "label": "任务门控与任务塔",
+      "function": "每任务混合 3 + 1 + 1 个专家，生成 logit。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 878,
+          "end": 922,
+          "note": "专家加权和任务塔"
+        }
+      ]
+    },
+    {
+      "id": "pred",
+      "kind": "output",
+      "label": "主预测概率",
+      "function": "11 个任务分别对 logit 应用 sigmoid。",
+      "stage": "heads",
+      "lane": "main",
+      "evidence": [
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 189,
+          "end": 201,
+          "note": "主任务清单"
+        },
+        {
+          "file": "models/sort_fine/cross_domain/torch_rank_models/onetrans_models/MinisterRankOneTransV15.py",
+          "start": 911,
+          "end": 922,
+          "note": "预测输出"
+        }
+      ],
+      "count": 11
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "comp_stem"
+    },
+    {
+      "from": "user",
+      "to": "favo_stem"
+    },
+    {
+      "from": "history",
+      "to": "comp_stem"
+    },
+    {
+      "from": "history",
+      "to": "favo_stem"
+    },
+    {
+      "from": "candidate",
+      "to": "comp_stem"
+    },
+    {
+      "from": "candidate",
+      "to": "favo_stem"
+    },
+    {
+      "from": "comp_stem",
+      "to": "merge"
+    },
+    {
+      "from": "favo_stem",
+      "to": "merge"
+    },
+    {
+      "from": "merge",
+      "to": "shared_1"
+    },
+    {
+      "from": "shared_1",
+      "to": "shared_2"
+    },
+    {
+      "from": "shared_2",
+      "to": "shared_3"
+    },
+    {
+      "from": "shared_3",
+      "to": "terminal"
+    },
+    {
+      "from": "terminal",
+      "to": "linear"
+    },
+    {
+      "from": "linear",
+      "to": "common"
+    },
+    {
+      "from": "linear",
+      "to": "private"
+    },
+    {
+      "from": "linear",
+      "to": "task",
+      "role": "condition"
+    },
+    {
+      "from": "common",
+      "to": "task"
+    },
+    {
+      "from": "private",
+      "to": "task"
+    },
+    {
+      "from": "task",
+      "to": "pred"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "topic": "",
+  "sources": [
+    "arxiv",
+    "crossref",
+    "europepmc",
+    "openalex"
+  ],
+  "search_queries": [
+    "填写与课题对应的英文主题短语"
+  ],
+  "categories": [
+    "cs.LG"
+  ],
+  "include_keywords": [],
+  "exclude_keywords": [],
+  "candidate_limit": 60,
+  "daily_limit": 2,
+  "collection_name": "每日论文精选",
+  "library_name": "",
+  "output_dir": "~/daily-paper-zotero",
+  "report_chars_per_paper": 600,
+  "date_mode": "recent",
+  "timezone": "Asia/Shanghai",
+  "preprint_policy": "exclude",
+  "lookback_days": 3,
+  "auto_start_zotero": true,
+  "mcp_endpoint": "http://127.0.0.1:23120/mcp"
+}

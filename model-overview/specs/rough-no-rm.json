@@ -1,0 +1,784 @@
+{
+  "schema": 1,
+  "model": {
+    "title": "粗排 · 无 RankMixer",
+    "subtitle": "四路历史注意力 · 六分支门控 · 五任务评分",
+    "version": "d03bf88a",
+    "config": "训练入口 · 源码默认 · 每请求 4 候选"
+  },
+  "lanes": [
+    {
+      "id": "context",
+      "label": "用户与完播"
+    },
+    {
+      "id": "score",
+      "label": "融合与打分"
+    },
+    {
+      "id": "favor",
+      "label": "收藏历史"
+    },
+    {
+      "id": "candidate",
+      "label": "候选与交叉"
+    }
+  ],
+  "stages": [
+    {
+      "id": "input",
+      "label": "输入表示",
+      "function": "压缩候选按请求对齐；历史仍按请求共享。",
+      "note": "源码默认每请求 4 个候选；图中省略批维。"
+    },
+    {
+      "id": "memory",
+      "label": "请求历史",
+      "function": "四路历史按请求共享。歌曲非零位置给出有效掩码。"
+    },
+    {
+      "id": "parallel",
+      "label": "并行建模",
+      "function": "四路目标注意力读取历史；用户、交叉与候选塔学习各自表示。",
+      "note": "每条注意力输出 64 维，使用默认 2 层、4 头；没有有效历史时输出零。"
+    },
+    {
+      "id": "gated",
+      "label": "六路融合",
+      "function": "交叉、用户与四路历史拼成每任务输入。",
+      "note": "交叉分支的候选因子为 1；其他五路乘同一任务的候选向量。"
+    },
+    {
+      "id": "prediction",
+      "label": "五任务打分",
+      "function": "每任务独立 scorer 生成 logit，再经 sigmoid。"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "kind": "operation",
+      "label": "用户特征与池化",
+      "function": "拼接稀疏属性、池化历史和用户 ID。",
+      "stage": "input",
+      "lane": "context",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 151,
+          "end": 159,
+          "note": "完播／收藏序列先合并再池化"
+        }
+      ]
+    },
+    {
+      "id": "query",
+      "kind": "tensor",
+      "label": "候选歌曲／歌手 Query",
+      "function": "歌曲 Query ID 和歌手 Embedding 拼接，为四路历史提供查询。",
+      "stage": "input",
+      "lane": "score",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 176,
+          "end": 193,
+          "note": "候选向量与 query"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 105,
+          "end": 129,
+          "note": "歌曲查询为 64 维"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 284,
+          "end": 301,
+          "note": "歌手 ID 为 8 维"
+        }
+      ],
+      "shape": [
+        72
+      ]
+    },
+    {
+      "id": "cross_inputs",
+      "kind": "operation",
+      "label": "交叉特征",
+      "function": "取当前候选对应的用户－物品交叉特征。",
+      "stage": "input",
+      "lane": "favor",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 187,
+          "end": 192,
+          "note": "交叉输入"
+        }
+      ]
+    },
+    {
+      "id": "item",
+      "kind": "operation",
+      "label": "候选特征",
+      "function": "拼接候选属性、歌曲 ID 和歌曲 query。",
+      "stage": "input",
+      "lane": "candidate",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 176,
+          "end": 183,
+          "note": "候选特征拼接"
+        }
+      ]
+    },
+    {
+      "id": "candidate_ids",
+      "kind": "tensor",
+      "label": "候选歌曲／歌手 ID",
+      "function": "候选 item_id 与歌手 ID 拼接，为 GateNU 提供条件。",
+      "stage": "input",
+      "lane": "candidate",
+      "shape": [
+        72
+      ],
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 176,
+          "end": 183,
+          "note": "candidate_vectors 分别返回 query、singer、item_id"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 201,
+          "end": 206,
+          "note": "GateNU 使用 item_id + singer"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 284,
+          "end": 301,
+          "note": "候选歌曲与歌手宽度"
+        }
+      ]
+    },
+    {
+      "id": "short_comp",
+      "kind": "layer",
+      "label": "短期完播注意力",
+      "function": "64 槽对齐的歌曲、歌手和时间差。",
+      "stage": "parallel",
+      "lane": "context",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 160,
+          "end": 175,
+          "note": "构造 memory 和有效掩码"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 28,
+          "end": 35,
+          "note": "长序列和注意力默认配置"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 70,
+          "end": 87,
+          "note": "短历史时间差覆盖及输入宽度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_rm/layers.py",
+          "start": 38,
+          "end": 54,
+          "note": "64 维投影和空历史屏蔽"
+        }
+      ],
+      "shape": [
+        64
+      ],
+      "group": "每候选输出"
+    },
+    {
+      "id": "long_comp",
+      "kind": "layer",
+      "label": "长期完播注意力",
+      "function": "1,000 槽歌曲历史，非零歌曲生成掩码。",
+      "stage": "parallel",
+      "lane": "score",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 160,
+          "end": 175,
+          "note": "构造 memory 和有效掩码"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 28,
+          "end": 35,
+          "note": "长序列和注意力默认配置"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 70,
+          "end": 87,
+          "note": "短历史时间差覆盖及输入宽度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_rm/layers.py",
+          "start": 38,
+          "end": 54,
+          "note": "64 维投影和空历史屏蔽"
+        }
+      ],
+      "shape": [
+        64
+      ],
+      "group": "每候选输出"
+    },
+    {
+      "id": "short_favor",
+      "kind": "layer",
+      "label": "短期收藏注意力",
+      "function": "96 槽对齐的歌曲、歌手和时间差。",
+      "stage": "parallel",
+      "lane": "favor",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 160,
+          "end": 175,
+          "note": "构造 memory 和有效掩码"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 28,
+          "end": 35,
+          "note": "长序列和注意力默认配置"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 70,
+          "end": 87,
+          "note": "短历史时间差覆盖及输入宽度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_rm/layers.py",
+          "start": 38,
+          "end": 54,
+          "note": "64 维投影和空历史屏蔽"
+        }
+      ],
+      "shape": [
+        64
+      ],
+      "group": "每候选输出"
+    },
+    {
+      "id": "long_favor",
+      "kind": "layer",
+      "label": "长期收藏注意力",
+      "function": "1,000 槽歌曲历史，非零歌曲生成掩码。",
+      "stage": "parallel",
+      "lane": "candidate",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 160,
+          "end": 175,
+          "note": "构造 memory 和有效掩码"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 28,
+          "end": 35,
+          "note": "长序列和注意力默认配置"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 70,
+          "end": 87,
+          "note": "短历史时间差覆盖及输入宽度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_rm/layers.py",
+          "start": 38,
+          "end": 54,
+          "note": "64 维投影和空历史屏蔽"
+        }
+      ],
+      "shape": [
+        64
+      ],
+      "group": "每候选输出"
+    },
+    {
+      "id": "user_towers",
+      "kind": "layer",
+      "label": "5 个用户塔",
+      "function": "每任务各有一个 MLP；用户向量铺到当前候选。",
+      "stage": "parallel",
+      "lane": "context",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/listwiserough/torch_base/model.py",
+          "start": 14,
+          "end": 23,
+          "note": "5 任务与默认宽度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/listwiserough/torch_base/model.py",
+          "start": 85,
+          "end": 95,
+          "note": "塔构造"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 189,
+          "end": 190,
+          "note": "候选展开"
+        }
+      ],
+      "shape": [
+        5,
+        64
+      ]
+    },
+    {
+      "id": "cross_tower",
+      "kind": "layer",
+      "label": "共享交叉塔",
+      "function": "把交叉特征映射到各任务共享的 64 维向量。",
+      "stage": "parallel",
+      "lane": "favor",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/listwiserough/torch_base/model.py",
+          "start": 22,
+          "end": 23,
+          "note": "交叉塔默认宽度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 190,
+          "end": 192,
+          "note": "交叉塔调用"
+        }
+      ],
+      "shape": [
+        64
+      ]
+    },
+    {
+      "id": "item_towers",
+      "kind": "layer",
+      "label": "5 个候选塔",
+      "function": "每任务的候选 MLP 为 5 条分支提供乘法因子。",
+      "stage": "parallel",
+      "lane": "candidate",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/listwiserough/torch_base/model.py",
+          "start": 85,
+          "end": 95,
+          "note": "候选塔构造"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 176,
+          "end": 183,
+          "note": "候选塔调用"
+        }
+      ],
+      "shape": [
+        5,
+        64
+      ]
+    },
+    {
+      "id": "gate",
+      "kind": "operation",
+      "label": "GateNU 权重",
+      "function": "融合用户表示和候选歌曲／歌手 ID，经 2 × sigmoid 生成门控。",
+      "stage": "gated",
+      "lane": "context",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 202,
+          "end": 212,
+          "note": "逐任务候选条件门控"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 94,
+          "end": 103,
+          "note": "补第六分支门控"
+        }
+      ],
+      "shape": [
+        384
+      ]
+    },
+    {
+      "id": "six",
+      "kind": "fusion",
+      "label": "六路交叉融合",
+      "function": "六路各 64 维；拼接后逐元素乘门控与候选因子。",
+      "stage": "gated",
+      "lane": "score",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 212,
+          "end": 219,
+          "note": "六块拼接与候选因子"
+        }
+      ],
+      "shape": [
+        384
+      ],
+      "group": "每候选、每任务"
+    },
+    {
+      "id": "scorer",
+      "kind": "layer",
+      "label": "逐任务 Scorer",
+      "function": "独立 384 → 128 → 1，第一层后 ReLU。",
+      "stage": "prediction",
+      "lane": "score",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/listwiserough/torch_base/model.py",
+          "start": 91,
+          "end": 95,
+          "note": "原 scorer 宽度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 216,
+          "end": 223,
+          "note": "第六分支权重与预测"
+        }
+      ],
+      "count": 5
+    },
+    {
+      "id": "pred",
+      "kind": "output",
+      "label": "粗排预测概率",
+      "function": "完播、前段完播、中段完播、长播、收藏。",
+      "stage": "prediction",
+      "lane": "score",
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/listwiserough/torch_base/model.py",
+          "start": 14,
+          "end": 16,
+          "note": "五任务"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 220,
+          "end": 223,
+          "note": "sigmoid 输出"
+        }
+      ],
+      "count": 5
+    },
+    {
+      "id": "short_comp_memory",
+      "kind": "tensor",
+      "label": "短期完播历史",
+      "function": "歌曲、歌手和时间差对齐后拼接。",
+      "stage": "memory",
+      "lane": "context",
+      "shape": [
+        64,
+        136
+      ],
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 70,
+          "end": 87,
+          "note": "覆盖短历史长度；计算 memory 输入维度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 160,
+          "end": 175,
+          "note": "按来源构建历史矩阵和掩码"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 106,
+          "end": 129,
+          "note": "歌曲 64 维，短历史及默认长历史容量"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 190,
+          "end": 198,
+          "note": "短历史歌手槽宽度 8"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 246,
+          "end": 255,
+          "note": "时间差槽宽度 64"
+        }
+      ]
+    },
+    {
+      "id": "long_comp_memory",
+      "kind": "tensor",
+      "label": "长期完播历史",
+      "function": "使用歌曲历史 Embedding。",
+      "stage": "memory",
+      "lane": "score",
+      "shape": [
+        1000,
+        64
+      ],
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 70,
+          "end": 87,
+          "note": "覆盖短历史长度；计算 memory 输入维度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 160,
+          "end": 175,
+          "note": "按来源构建历史矩阵和掩码"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 106,
+          "end": 129,
+          "note": "歌曲 64 维，短历史及默认长历史容量"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 190,
+          "end": 198,
+          "note": "短历史歌手槽宽度 8"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 246,
+          "end": 255,
+          "note": "时间差槽宽度 64"
+        }
+      ]
+    },
+    {
+      "id": "short_favor_memory",
+      "kind": "tensor",
+      "label": "短期收藏历史",
+      "function": "歌曲、歌手和时间差对齐后拼接。",
+      "stage": "memory",
+      "lane": "favor",
+      "shape": [
+        96,
+        136
+      ],
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 70,
+          "end": 87,
+          "note": "覆盖短历史长度；计算 memory 输入维度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 160,
+          "end": 175,
+          "note": "按来源构建历史矩阵和掩码"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 106,
+          "end": 129,
+          "note": "歌曲 64 维，短历史及默认长历史容量"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 190,
+          "end": 198,
+          "note": "短历史歌手槽宽度 8"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 246,
+          "end": 255,
+          "note": "时间差槽宽度 64"
+        }
+      ]
+    },
+    {
+      "id": "long_favor_memory",
+      "kind": "tensor",
+      "label": "长期收藏历史",
+      "function": "使用歌曲历史 Embedding。",
+      "stage": "memory",
+      "lane": "candidate",
+      "shape": [
+        1000,
+        64
+      ],
+      "evidence": [
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 70,
+          "end": 87,
+          "note": "覆盖短历史长度；计算 memory 输入维度"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_cross7_item5_no_rm/model.py",
+          "start": 160,
+          "end": 175,
+          "note": "按来源构建历史矩阵和掩码"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 106,
+          "end": 129,
+          "note": "歌曲 64 维，短历史及默认长历史容量"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 190,
+          "end": 198,
+          "note": "短历史歌手槽宽度 8"
+        },
+        {
+          "file": "models/sort_rough/qm_minister/threetower_target_attn/long_history_rough_v1/features.py",
+          "start": 246,
+          "end": 255,
+          "note": "时间差槽宽度 64"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "query",
+      "to": "short_comp",
+      "role": "read"
+    },
+    {
+      "from": "short_comp",
+      "to": "six",
+      "role": "data"
+    },
+    {
+      "from": "query",
+      "to": "long_comp",
+      "role": "read"
+    },
+    {
+      "from": "long_comp",
+      "to": "six",
+      "role": "data"
+    },
+    {
+      "from": "query",
+      "to": "short_favor",
+      "role": "read"
+    },
+    {
+      "from": "short_favor",
+      "to": "six",
+      "role": "data"
+    },
+    {
+      "from": "query",
+      "to": "long_favor",
+      "role": "read"
+    },
+    {
+      "from": "long_favor",
+      "to": "six",
+      "role": "data"
+    },
+    {
+      "from": "user",
+      "to": "user_towers",
+      "role": "data"
+    },
+    {
+      "from": "cross_inputs",
+      "to": "cross_tower",
+      "role": "data"
+    },
+    {
+      "from": "item",
+      "to": "item_towers",
+      "role": "data"
+    },
+    {
+      "from": "user_towers",
+      "to": "six",
+      "role": "data"
+    },
+    {
+      "from": "cross_tower",
+      "to": "six",
+      "role": "data"
+    },
+    {
+      "from": "item_towers",
+      "to": "six",
+      "role": "data"
+    },
+    {
+      "from": "six",
+      "to": "scorer",
+      "role": "data"
+    },
+    {
+      "from": "scorer",
+      "to": "pred",
+      "role": "data"
+    },
+    {
+      "from": "user",
+      "to": "gate",
+      "role": "condition"
+    },
+    {
+      "from": "candidate_ids",
+      "to": "gate",
+      "role": "condition"
+    },
+    {
+      "from": "gate",
+      "to": "six",
+      "role": "condition"
+    },
+    {
+      "from": "short_comp_memory",
+      "to": "short_comp"
+    },
+    {
+      "from": "long_comp_memory",
+      "to": "long_comp"
+    },
+    {
+      "from": "short_favor_memory",
+      "to": "short_favor"
+    },
+    {
+      "from": "long_favor_memory",
+      "to": "long_favor"
+    }
+  ]
+}

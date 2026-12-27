@@ -1,0 +1,4 @@
+HTML title: Zotero 直接下载全文｜Skill 使用手册 v1.4
+Client sections: 4
+Desktop overflow: False
+Mobile overflow: False

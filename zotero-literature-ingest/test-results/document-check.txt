@@ -1,0 +1,9 @@
+PASS JSON: templates/task.example.json
+PASS JSON: templates/task.audio.json
+PASS JSON: templates/search.generic.example.json
+PASS JSON: templates/search.audio.example.json
+PASS JSON: templates/mcp-cursor.example.json
+PASS TOML: templates/mcp-codex.example.toml
+PASS Markdown: balanced code fences and existing local file links
+PASS HTML: UTF-8, language, viewport, headings; no external assets or scripts
+PASS Route: native fetching is default; old fulltext and local-import scripts not bundled

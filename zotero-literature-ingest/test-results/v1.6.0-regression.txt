@@ -1,0 +1,15 @@
+2026-11-11
+Baseline: python -m pytest -q -> 51 passed.
+Regression before implementation: 4 new tests failed on unmodified behavior.
+Final: python -m pytest -q -> 61 passed in 0.70s.
+Skill quick_validate.py -> Skill is valid!
+
+Live read-only checks:
+- Europe PMC exact-day query: 2026-11-04 through 2026-11-11, pancreatic cancer.
+  3 records retrieved and parsed; API reported total 27 (not a screened count).
+- PMC cloud: DOI 10.1002/advs.77107 -> PMC13717413.
+  Verified actual PDF key, matching DOI/PMCID, publishedVersion and CC BY metadata.
+  CVF/ECVA-only capability input correctly classified this candidate as unsupported.
+
+No PDF file GET, Zotero write, plugin installation or plugin-domain extension performed.
+Old v1.5 results elsewhere in this package are historical, not revalidated here.

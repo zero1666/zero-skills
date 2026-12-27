@@ -1,0 +1,1123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型结构对比</title>
+<style>
+/* SHARED_STYLES */
+:root{--added:#80e0b9;--removed:#ff9da4;--modified:#ffd28a;--unchanged:#b8c6dc}
+main{max-width:none}
+header{position:sticky;top:0;z-index:2;background:#0e1829;border-bottom:1px solid #344762;padding:12px 20px}
+.toolbar,.legend,.references{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header h1{font-size:clamp(25px,3vw,44px);line-height:1.15;letter-spacing:-.025em;margin:2px 0 13px}
+#difference-help{margin:7px 0 0;color:#a9bdd8;font-size:13px}
+main.is-expanded{position:fixed;inset:0;z-index:10;overflow:auto}
+.toolbar button,.references button,aside button{margin:0}
+select{max-width:100%;font:inherit;font-size:14px;background:#162339;color:#e5edf6;border:1px solid #49617c;border-radius:6px;padding:6px}
+.legend{margin:10px 0;font-size:12px}
+.tag{color:var(--status);border:1px solid color-mix(in srgb,var(--status) 50%,transparent);border-radius:4px;padding:2px 6px;font-size:12px;white-space:nowrap}
+[data-status="added"]{--status:var(--added)}[data-status="removed"]{--status:var(--removed)}[data-status="modified"]{--status:var(--modified)}[data-status="unchanged"]{--status:var(--unchanged)}
+#summary{font-size:14px;line-height:1.45;margin:4px 0 8px;color:#cbd7e8}
+.references{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+.references>div{display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:#a9bad0;font-size:12px}
+.references button{font-size:12px;padding:4px 7px}
+.edge-name{font-size:12px;color:#c7d4e8;background:#182437;border-radius:4px;padding:3px 6px}
+#message,#stale{font-size:12px;color:#ffd593}
+.board{display:grid;grid-template-columns:repeat(2,minmax(810px,1fr));gap:2px}
+.is-expanded .board{grid-template-columns:repeat(2,minmax(1060px,1fr))}
+.board article{min-width:0;background:#111c2d}
+.board h2{font-size:13px;margin:0;padding:10px 16px;color:#a9bdd8}
+[data-node],[data-edge]{cursor:pointer}
+svg [data-node][data-status] .badge{fill:var(--status)!important;font-size:12px}
+svg [data-edge][data-status]{stroke:var(--status);stroke-opacity:.8;stroke-width:2.4;pointer-events:stroke}
+svg [data-edge][data-selected]{stroke-width:4.5;stroke-opacity:1}
+svg [data-node][data-selected],svg [data-node]:focus-visible{outline:2px solid var(--status);outline-offset:3px}
+svg [data-edge]:focus-visible{stroke-width:5}
+aside{position:fixed;inset:0 0 0 auto;z-index:3;width:min(720px,94vw);background:#101a2b;border-left:1px solid #516581;padding:14px;display:flex;flex-direction:column;gap:8px;box-shadow:-12px 0 32px #0008}
+aside .toolbar{justify-content:space-between}
+aside .references{display:flex}
+aside pre{margin:0;flex:1;min-height:0;overflow:auto;background:#080d18;padding:10px;font:12px/1.55 ui-monospace,monospace}
+aside code span{display:block}
+aside code i{display:inline-block;width:55px;text-align:right;padding-right:10px;color:#9ab2cf;font-style:normal}
+aside code .selected{background:#253b50}
+#source-path{overflow-wrap:anywhere;color:#a9bdd8;font-size:12px}
+@media(max-width:720px){header{padding:9px 12px;max-height:48vh;overflow:auto}.references{grid-template-columns:1fr}}
+#logic-note {margin:0; padding:10px 0 2px; border-top:1px solid #34465e; line-height:1.65; max-height:30vh;overflow:auto}
+#logic-note h3 {margin:0 0 4px; font-size:14px}
+#logic-note p {margin:0;font-size:14px;color:#d6e1ee}
+.layered {
+  --page:#0a101a; --ink:#edf2f5; --muted:#acb8c7; --rule:#ffffff20;
+  --left:#91dfca; --right:#c2aef0;
+  min-height:100vh; color:var(--ink); font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:radial-gradient(ellipse at 6% 22%,#18313870,transparent 43%),radial-gradient(ellipse at 94% 20%,#28233965,transparent 43%),var(--page);
+}
+.layered header {position:static;max-height:none;overflow:visible;max-width:1456px;margin:auto;padding:0 clamp(16px,4vw,68px);background:transparent;border:0}
+.layered header {display:flex;flex-direction:column}
+.layered .mainbar {order:-1}
+.layered header h1 {overflow-wrap:anywhere;font-size:clamp(26px,3.2vw,48px);letter-spacing:-.045em;line-height:1.22;font-weight:600;margin:28px 0 8px;text-wrap:balance}
+.layered #intro-line {margin:0 0 24px;color:#b5c0ce;font-size:clamp(14px,1.15vw,17px);line-height:1.65}
+.layered #changes,.layered label[for=changes],.layered #legend,.layered #summary,
+.layered #references,.layered #difference-help,.layered .viewport {display:none}
+.layered .toolbar.mainbar {min-height:54px;border-bottom:1px solid var(--rule);gap:14px}
+.layered .mainbar button, .layered aside button {font-size:13px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);padding:6px 8px}
+.layered .mainbar button:hover,.layered aside button:hover {color:var(--ink);background:#ffffff0e}
+.layered #layer-nav {display:flex;gap:22px;align-self:stretch;align-items:stretch;margin-right:auto}
+#layer-nav a {display:inline-flex;align-items:center;color:var(--muted);text-decoration:none;font-size:14px;position:relative}
+#layer-nav a[aria-current] {color:var(--ink)}
+#layer-nav a[aria-current]::after {position:absolute;content:"";bottom:-1px;left:0;right:0;height:2px;background:var(--left)}
+.layered :is(a,button,select,summary,[tabindex]):focus-visible {outline:2px solid #a0d9cd;outline-offset:3px}
+.layered #stale:not([hidden]) {padding-bottom:8px}
+.layer-board {max-width:1456px;margin:0 auto;padding:0 clamp(16px,4vw,68px) 50px}
+.layer-columns {display:grid;grid-template-columns:minmax(0,1fr) clamp(165px,17vw,245px) minmax(0,1fr)}
+.arch-board {
+  border:1px solid #65738354;border-radius:14px;overflow:hidden;
+  background-color:#101925;
+  background-image:radial-gradient(ellipse at 10% 37%,#37766916,transparent 52%),radial-gradient(ellipse at 92% 54%,#7965a124,transparent 52%),
+    radial-gradient(1px 1px at 21px 28px,#adbed34d,transparent),radial-gradient(1px 1px at 61px 11px,#b5c6e436,transparent);
+  background-size:auto,auto,99px 117px,197px 131px;
+}
+.model-intro{align-items:center;border-bottom:1px solid var(--rule);background:#0d1622cf}
+.model-intro article{position:relative;min-width:0;padding:17px clamp(14px,2.2vw,34px) 17px}
+.model-intro h2{display:flex;align-items:center;gap:10px;font-size:clamp(15px,1.48vw,23px);font-weight:600;letter-spacing:-.035em;margin:0;overflow-wrap:anywhere}
+.model-intro h2::before{content:"";width:8px;height:8px;flex:0 0 auto;background:var(--side);border-radius:50%}
+[data-model-side="left"]{--side:var(--left)}
+[data-model-side="right"]{--side:var(--right)}
+.model-intro p{font:12px/1.5 ui-monospace,"PingFang SC",monospace;color:#a8b9ca;margin:5px 0 0 18px}
+.model-meta{position:relative;justify-self:center;color:var(--muted);cursor:pointer;background:transparent;border:0;margin:0;padding:8px 10px;font-size:12px}
+.model-meta:hover{color:var(--ink)}
+.atlas-row{align-items:center;position:relative}
+.atlas-row+.atlas-row{border-top:1px solid #9eafc522}
+.stage-copy{border-left:1px solid #95a9b423;border-right:1px solid #95a9b423;align-self:stretch;display:flex;flex-direction:column;justify-content:center;padding:17px clamp(12px,1.35vw,22px);background:#0c141ecc}
+.stage-copy h3{margin:0 0 6px;font-size:clamp(16px,1.22vw,20px);font-weight:600;letter-spacing:-.025em;color:#f0eadb}
+.stage-copy p{font-size:13px;line-height:1.65;color:#c2ccd6;margin:0}
+.stage-copy a,.detail-nav a {font-size:12px;color:#a9c2cb;text-underline-offset:4px;text-decoration:none}
+.stage-copy a {align-self:flex-start;margin-top:9px}
+.stage-copy a:hover,.detail-nav a:hover{text-decoration:underline;color:white}
+.stage-atlas{min-width:0;padding:6px clamp(2px,.75vw,13px);text-align:center}
+.stage-atlas svg{display:block;margin:0 auto;width:100%;height:auto;max-width:520px}
+.stage-atlas .side-model,.side-model{display:none}
+.stage-atlas [data-node],.stage-diagram [data-node]{cursor:pointer;pointer-events:bounding-box}
+.stage-atlas [data-node]:hover,.stage-atlas [data-node]:focus-visible,.stage-diagram [data-node]:hover{filter:brightness(1.25)}
+.stage-atlas [data-node]:focus-visible,.stage-diagram [data-node]:focus-visible{outline:1px solid var(--side)}
+.arch-board{position:relative}
+.arch-key{display:flex;align-items:center;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;padding:0 2px 11px;color:#aebdcb;font-size:12px}
+.arch-key nav{display:flex;gap:4px 17px;flex-wrap:wrap}
+.arch-key a{color:#c9d4dd;text-decoration:none;text-underline-offset:4px}
+.arch-key a:hover{text-decoration:underline}
+.assessment{margin:32px 0 0;scroll-margin-top:16px}
+.assessment h2{font-size:clamp(22px,2vw,30px);letter-spacing:-.035em;margin:0 0 9px}
+.assessment-lead{max-width:84ch;font-size:16px;line-height:1.8;color:#d4dde5;margin:0 0 20px}
+.assessment-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 26px;text-align:left;font-size:14px;line-height:1.7}
+.assessment-table th,.assessment-table td{vertical-align:top;padding:12px 16px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.assessment-table th:first-child{width:16%;padding-left:0}
+.assessment-table thead th{color:var(--side,var(--muted));background:#101a25}
+.assessment-table td{color:#cad6e0}
+@media(max-width:720px){.assessment-table,.assessment-table tbody,.assessment-table tr,.assessment-table td{display:block;width:100%}.assessment-table thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}.assessment-table tbody th:first-child{display:block;width:100%;border:0;padding:16px 0 0}.assessment-table td{padding:6px 0 10px;border:0}.assessment-table td::before{content:attr(data-label);display:block;color:var(--side);font-weight:600}.assessment-table tr{border-bottom:1px solid var(--rule)}}
+.assessment-models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,3vw,42px)}
+.assessment article{border-top:2px solid var(--side);padding:14px 0 2px;min-width:0}
+.assessment article h3{font-size:clamp(17px,1.5vw,21px);color:var(--side);overflow-wrap:anywhere;margin:0 0 14px}
+.assessment dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;margin:0;font-size:14px;line-height:1.75}
+.assessment dt{color:#eef2f5;font-weight:600}.assessment dd{margin:0;color:#c5cfda}
+.assessment-refs{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 11px;margin-top:14px;font-size:12px;color:var(--muted)}
+.assessment-refs button,.assessment-note a{font:inherit;color:var(--side,#b8d4dd);text-decoration:underline;text-underline-offset:3px}
+.assessment-refs button{padding:2px 0;background:transparent;border:0;margin:0}
+.assessment-note{margin:20px 0 0;padding-top:12px;border-top:1px solid var(--rule);font-size:13px;line-height:1.7;color:#b4c2ce}
+.assessment-note a{margin-left:.6em;white-space:nowrap}
+@media(max-width:720px){.assessment-models{grid-template-columns:1fr}.assessment-lead{font-size:15px}}
+.arch-key label{display:flex;align-items:center;gap:5px;color:#d3c7e7;cursor:pointer}
+.arch-key input{accent-color:#b2a0da}
+.arch-key .reading-tools{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap}
+.stage-side .atlas-figure{margin:18px auto 8px;max-width:660px}
+.arch-board .wires{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;overflow:visible}
+.wires path{fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round}
+.wires .guide{stroke-width:1.25;opacity:.46}
+.wires .tracked{stroke-width:1.9;opacity:.92}
+.wires path[data-role=condition],.wires path[data-role=read]{stroke-dasharray:4 4}
+.stage-atlas [data-muted]{opacity:.37}
+.stage-atlas [data-highlight]{opacity:1;filter:brightness(1.24)}
+.stage-atlas [data-edge][data-highlight]{stroke-width:2}
+.atlas-row{scroll-margin-top:12px}
+#neighbors{font-size:13px;color:var(--muted);max-height:23vh;overflow:auto}
+#neighbors summary{cursor:pointer}
+#neighbors p{margin:6px 0}
+#neighbors button{color:#dce5ee;font-size:12px;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:800px){.arch-board .wires{display:none}}
+.detail-nav{display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;padding:6px 0 16px;border-bottom:1px solid var(--rule)}
+.detail-nav a[aria-current]{color:white;text-decoration:underline}
+.focus-heading{padding:18px 0 20px}
+.focus-heading h2,#metrics h2{margin:0 0 8px;font-size:clamp(21px,2vw,31px);letter-spacing:-.035em}
+.focus-heading p{color:#bfccd9;line-height:1.7;margin:0;max-width:82ch}
+.focus-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.stage-side{min-width:0;border-top:2px solid var(--side);background:#121d2b;border-radius:0 0 10px 10px;padding:18px}
+.stage-side h3 {margin:0 0 6px;font-size:18px;overflow-wrap:anywhere}
+.stage-side p,.stage-side details{font-size:13px;line-height:1.6;color:#b1c0d1;margin:8px 0}
+.stage-side summary{cursor:pointer}
+.stage-diagram{overflow:auto;scrollbar-width:thin}
+.stage-diagram svg {display:block;width:100%;min-width:var(--diagram-min);margin:18px auto}
+.layered aside {background:#101a27;border-left:1px solid #586777;padding:20px;gap:14px}
+.layered aside pre {border-radius:6px}
+#metadata {max-width:min(520px,90vw);color:var(--ink);border:1px solid #415161;border-radius:12px;background:#142131;padding:22px}
+#metadata::backdrop {background:#04090ebf}
+#metadata h2{margin:0;font-size:18px}
+#metadata p {color:#c1cdda;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+#metadata .toolbar{justify-content:space-between}
+#metadata button{margin:0}
+#metadata h3{font-size:16px;margin:18px 0 3px}
+#metadata p{margin:2px 0}
+@media(max-width:850px){
+ .layered .toolbar.mainbar{gap:5px;flex-wrap:wrap}
+ .layer-columns{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .model-intro article{padding:13px}.model-meta{grid-column:1/-1;grid-row:2;padding:3px 8px 9px}
+ .stage-copy{grid-column:1/-1;grid-row:1;display:grid;grid-template-columns:1fr auto;border:0;border-bottom:1px solid #ffffff0d;gap:5px 10px;padding:12px 14px}
+ .stage-copy h3{margin:0}.stage-copy p{grid-row:2;grid-column:1/-1}.stage-copy a{margin:0;align-self:center}
+ .focus-grid{gap:8px}.stage-side{padding:12px}
+}
+@media(max-width:600px){
+ .layered header,.layer-board{padding-left:12px;padding-right:12px}
+ .layered header h1{margin-top:19px}.layered #intro-line{margin-bottom:16px}
+ .layered #layer-nav{gap:14px}.layered .mainbar button{padding:5px 4px}
+ .atlas-row,.focus-grid{grid-template-columns:minmax(0,1fr)}
+ .stage-atlas{padding:6px 10px}.stage-atlas+.stage-atlas{border-top:1px dashed #ffffff16}
+ .stage-atlas .side-model{display:block;text-align:left;color:var(--side);font:12px/1.4 ui-monospace,monospace;margin:3px 0}
+ .model-intro p{margin-left:0;font-size:11px}.model-intro h2{display:block;font-size:15px;color:var(--side)}
+ .model-intro h2::before{display:none}
+ .stage-atlas svg{max-width:410px}
+}
+#metrics{max-width:1456px;margin:0 auto;padding:8px clamp(16px,4vw,68px) 52px}
+.metric-heading,#metrics .filters,.metric-legend{display:flex;align-items:center;flex-wrap:wrap}
+.metric-heading{gap:12px 24px;justify-content:space-between;margin:16px 0}
+#metrics h2{margin:0;font-size:clamp(18px,1.65vw,25px)}
+#metrics .filters{gap:8px 16px}
+#metrics label{display:flex;align-items:center;gap:7px;color:#b5c2cd;font-size:13px;max-width:100%}
+#metrics select{min-width:0;background:#13202e;border-color:#48576a}
+.metric-figure{margin:0;background:#101b29;border:1px solid #334558;border-radius:12px;overflow:hidden}
+.metric-caption{padding:18px clamp(14px,2vw,28px) 0}
+.metric-legend{gap:10px 30px}
+.metric-key{display:inline-flex;align-items:center;gap:8px;font-weight:550;color:#e1e8ee}
+.metric-key svg{width:33px;flex:none}
+.metric-period{font:12px/1.4 ui-monospace,monospace;color:#acbac9;margin:3px 0 0 41px}
+#metric-note{margin:14px 0 5px;color:#b4c2ce;line-height:1.55;font-size:13px}
+#metric-chart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:10px clamp(10px,2vw,26px) 18px}
+#metric-chart>*{min-width:0}
+.metric-panel-title{padding:7px 0 0 12px;font:600 16px/1.4 ui-monospace,monospace;color:#e0e8ef}
+.metric-panel-missing{font:12px system-ui,sans-serif;color:#b8c5ce}
+#metric-chart svg{display:block;width:100%;height:auto}
+.metric-reading{border-top:1px solid #344253;padding:14px clamp(14px,2vw,28px) 10px}
+.metric-reading h3{margin:0 0 8px;font-weight:550;font-size:15px}
+#metrics .table-wrap{overflow:auto}
+#metrics table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#metrics :is(th,td){text-align:right;white-space:nowrap;padding:8px 9px;border-bottom:1px solid #27394a}
+#metrics th{font-weight:500;color:#b4c2ce}
+#metrics :is(th,td):first-child{text-align:left;padding-left:0}
+#metrics tbody tr:last-child td{border:0}
+#metrics details{margin-top:15px;color:#bac8d5;font-size:13px}
+#metrics details summary{padding:4px 0;cursor:pointer;width:fit-content}
+#metric-source{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:15px}
+#metric-source p{margin:6px 0;line-height:1.6}
+#metric-source code{display:block;font-size:12px;overflow-wrap:anywhere}
+@media(max-width:760px){#metric-chart{grid-template-columns:minmax(0,1fr);gap:8px}.metric-legend{gap:10px 18px}.metric-heading{align-items:start;flex-direction:column}.metric-reading{padding:12px}.metric-legend .metric-period{margin-left:0}}
+
+.interaction-summary{margin:0 0 18px;padding:17px clamp(12px,2vw,28px) 14px;background:#101b29;border:1px solid #334354;border-radius:10px}
+.interaction-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;margin:0 0 13px}
+.interaction-heading h2{font-size:clamp(18px,1.65vw,24px);font-weight:620;margin:0;line-height:1.35}
+.interaction-legend{display:flex;gap:14px;color:#b2c1ce;font-size:12px}
+.interaction-legend span{display:flex;gap:6px;align-items:center}
+.interaction-legend i{width:13px;height:3px;border-radius:2px;background:var(--flow-color)}
+.interaction-models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(15px,3vw,48px)}
+.interaction-side{min-width:0}
+.interaction-side h3{margin:0 0 5px;padding-top:10px;border-top:1px solid #384859;color:#dce6ef;font-size:clamp(15px,1.2vw,18px);line-height:1.35;overflow-wrap:anywhere}
+.interaction-side p{font-size:14px;line-height:1.55;margin:4px 0;color:#c6d1de;text-wrap:pretty}
+.interaction-diagram{display:block;width:100%;height:auto;max-width:590px;margin:0 auto}
+.interaction-diagram [data-interaction-node]{cursor:pointer;outline:none}
+.interaction-diagram [data-interaction-node]:is(:hover,:focus-visible) .flow-shape{stroke:#eef6ff;stroke-width:2.5}
+@media(max-width:680px){
+ .interaction-models{grid-template-columns:minmax(0,1fr);gap:12px}
+ .interaction-summary{padding:12px 10px}
+ .interaction-heading{margin-bottom:8px}
+ .interaction-side p{font-size:13px}
+}
+</style>
+<main id="comparison">
+<header>
+  
+  <h1 id="page-title">模型结构对比</h1>
+  <div class="toolbar mainbar">
+    <nav id="layer-nav" aria-label="页面视图" hidden></nav>
+    <label for="changes">选择要查看的差异</label><select id="changes" aria-describedby="difference-help"></select>
+    <button id="fullscreen" type="button" aria-pressed="false">全屏查看</button>
+    <button id="refresh" type="button" hidden>更新对比</button>
+    <span id="message" role="status"></span>
+  </div>
+  <p id="intro-line" hidden></p>
+  <p id="difference-help">选中后高亮两侧对应结构或连线。</p>
+  <div class="legend" id="legend" aria-label="差异状态"></div>
+  <p id="stale" hidden></p>
+  <p id="summary" aria-live="polite"></p>
+  <div id="references" class="references" aria-label="差异两侧的节点和连线"></div>
+</header>
+<div class="viewport" aria-label="左右模型图，可横向滚动" tabindex="0">
+  <div class="board">
+    <article><h2 id="left-title"></h2><div id="left"></div></article>
+    <article><h2 id="right-title"></h2><div id="right"></div></article>
+  </div>
+</div>
+<div id="layer-board" class="layer-board" hidden></div>
+<section id="metrics" hidden aria-labelledby="metric-title">
+  <div class="metric-heading">
+    <h2 id="metric-title"></h2>
+    <div class="filters">
+      <label>场景<select id="metric-scene"></select></label>
+      <label>任务<select id="metric-task"></select></label>
+      <label>样本周期<select id="metric-period"><option value="7">近 7 天</option><option value="14">近 14 天</option><option value="30" selected>近 30 天</option><option value="all">全部记录</option></select></label>
+      <label>横轴<select id="metric-axis"><option value="window">对齐各自截止日</option><option value="date">实际样本日期</option></select></label>
+    </div>
+  </div>
+  <figure class="metric-figure" aria-labelledby="metric-title">
+    <figcaption class="metric-caption">
+      <div class="metric-legend" id="metric-legend" aria-label="模型与预测头图例"></div>
+      <p id="metric-note"></p>
+    </figcaption>
+    <div id="metric-chart"></div>
+    <div class="metric-reading">
+      <h3 id="metric-day"></h3>
+      <div class="table-wrap"><table aria-labelledby="metric-day">
+        <thead><tr><th>模型 / 预测头</th><th>实际样本日</th><th>AUC</th><th>GAUC</th><th>AUC 样本数</th><th>GAUC 样本数</th></tr></thead>
+        <tbody id="metric-values"></tbody>
+      </table></div>
+    </div>
+  </figure>
+  <details><summary>全部观测与日志来源</summary>
+    <div id="metric-source"></div>
+    <div class="table-wrap"><table aria-label="所选场景和任务的全部观测">
+      <thead><tr><th>模型 / 预测头</th><th>原始任务标签</th><th>实际样本日</th><th>AUC</th><th>GAUC</th><th>AUC 样本数</th><th>GAUC 样本数</th><th>最后记录时间</th></tr></thead>
+      <tbody id="metric-observations"></tbody>
+    </table></div>
+  </details>
+</section>
+<dialog id="metadata" aria-labelledby="metadata-title">
+  <div class="toolbar"><h2 id="metadata-title">作业与版本</h2><form method="dialog"><button>关闭</button></form></div>
+  <div id="metadata-models"></div>
+</dialog>
+<aside id="source" aria-label="当前源码" hidden>
+  <div class="toolbar"><strong id="source-title">当前源码</strong><button id="close" type="button">关闭</button></div>
+  <div id="source-evidence" class="references"></div>
+  <div id="source-path" aria-live="polite"></div>
+  <details id="neighbors" hidden><summary>直接相连的模块</summary><div></div></details>
+  <pre><code id="source-lines"></code></pre>
+  <div id="logic-note"><h3>这段代码做什么</h3><p id="source-logic"></p></div>
+</aside>
+</main>
+<script>
+"use strict";
+const embedded = /* INITIAL_COMPARISON */ null;
+const byId = id => document.getElementById(id);
+const sides = ["left", "right"];
+const labels = {left:"左侧",right:"右侧"};
+const select = byId("changes"), panel = byId("source"), message = byId("message");
+const comparison = byId("comparison"), fullscreen = byId("fullscreen");
+let view, lookup = new Map(), sourceEpoch = 0, sourceTrigger, includeOtherModes = false;
+
+async function request(path, method="GET") {
+  const response = await fetch(path,{method,cache:"no-store"});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+function choose(id) {
+  const change = view.changes.find(entry => entry.id === id);
+  select.value = id;
+  byId("summary").textContent = change.summary;
+  for (const element of document.querySelectorAll("[data-change]")) {
+    element.toggleAttribute("data-selected", element.dataset.change === id);
+  }
+  byId("references").replaceChildren(...sides.map(side => {
+    const column = document.createElement("div");
+    const refs = change[side];
+    column.append(labels[side] + (refs.nodes.length || refs.edges.length ? " " : " · 无对应项"));
+    for (const id of refs.nodes) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = view.sides[side].nodes[id].label + " · 源码";
+      button.onclick = () => openSource(side,id,0,button);
+      column.append(button);
+    }
+    for (const edge of refs.edges) {
+      const [from,to,role] = edge.split("/");
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "edge-name";
+      item.textContent = view.sides[side].nodes[from].label + " → " + view.sides[side].nodes[to].label +
+        (role === "condition" ? "（条件）" : role === "read" ? "（读取）" : "");
+      item.title = "查看目标节点源码";
+      item.onclick = () => openSource(side,to,0,item);
+      column.append(item);
+    }
+    return column;
+  }));
+}
+
+function element(tag, text, className) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+function showMetadata() {
+  const body = byId("metadata-models");
+  body.replaceChildren();
+  for (const side of sides) {
+    const model = view.sides[side];
+    body.append(element("h3",model.title), element("p",model.subtitle), element("p",model.config), element("p",model.version));
+  }
+  byId("metadata").showModal();
+}
+
+function modelIntro() {
+  const intro = element("div", "", "model-intro layer-columns");
+  for (const side of sides) {
+    const model = view.sides[side], article = element("article");
+    article.dataset.modelSide = side;
+    const run = model.config.split("·").map(part=>part.trim());
+    const subtitle = /^\d+$/.test(run[0]) && run.length >= 2
+      ? run.slice(0,3).join("  ·  ") : model.subtitle;
+    article.append(element("h2",model.title),element("p",subtitle));
+    intro.append(article);
+    if (side === "left") {
+      const meta = element("button","作业与版本 ⓘ","model-meta");
+      meta.type = "button";
+      meta.onclick = showMetadata;
+      intro.append(meta);
+    }
+  }
+  return intro;
+}
+
+function diagramFor(side, stage, compact) {
+  const model = view.sides[side], diagram = element("div","","stage-diagram");
+  if (compact) diagram.className = "atlas-figure";
+  if (compact && stage.atlas) {
+    const drawing = includeOtherModes ? stage.atlas : stage.activeAtlas ?? stage.atlas;
+    if (drawing) diagram.innerHTML = drawing;
+    else diagram.append(element("p","本次作业未经过这一阶段。"));
+  } else diagram.innerHTML = stage.svg;
+  for (const node of diagram.querySelectorAll("[data-node]")) {
+    node.setAttribute("role","button");
+    node.setAttribute("tabindex","0");
+    node.setAttribute("aria-label", model.title + " · " + model.nodes[node.dataset.node].label + " · 查看源码");
+  }
+  return diagram;
+}
+
+function stageSide(side, stageId, compact) {
+  const model = view.sides[side], article = element("article","",compact ? "stage-atlas" : "stage-side");
+  article.dataset.modelSide = side;
+  article.append(element(compact ? "p" : "h3",model.title,compact ? "side-model" : ""));
+  if (stageId === null) {
+    article.append(element("p","此模型没有独立的对应阶段。"));
+    return article;
+  }
+  const stage = model.stages[stageId];
+  if (!compact) article.append(element("p",stage.function));
+  article.append(diagramFor(side,stage,true));
+  if (compact) return article;
+  if (stage.note) article.append(element("p",stage.note));
+  const operations = element("details");
+  operations.append(element("summary","完整运算与连线"),diagramFor(side,stage,false));
+  article.append(operations);
+  if (stage.inbound.length) {
+    const links = element("details"), list = element("ul");
+    for (const edge of stage.inbound) {
+      const relation = edge.role === "read" ? "读取" : edge.role === "condition" ? "条件" : "数据";
+      list.append(element("li", model.nodes[edge.from].label + " → " + model.nodes[edge.to].label +
+        "（" + (edge.label || relation) + "）"));
+    }
+    links.append(element("summary","上游连接"),list);
+    article.append(links);
+  }
+  return article;
+}
+
+function sectionLink(label, hash) {
+  const link = element("a",label);
+  link.href = hash;
+  return link;
+}
+
+function readingTools() {
+  const tools = element("div","","reading-tools");
+  if (sides.some(side=>Object.values(view.sides[side].nodes).some(n=>n.conditional))) {
+    const label = element("label"), box = element("input");
+    box.type = "checkbox";
+    box.checked = includeOtherModes;
+    box.addEventListener("change",()=>{
+      includeOtherModes=box.checked;
+      showRoute();
+      byId("layer-board").querySelector(".reading-tools input")?.focus({preventScroll:true});
+    });
+    label.append(box,"显示其他运行模式的支路");
+    tools.append(label);
+  }
+  return tools;
+}
+
+function assessmentSection(assessment) {
+  const section = element("section","","assessment");
+  section.id = "assessment";
+  const title = element("h2","结构差异与取舍");
+  title.id = "assessment-title";
+  section.setAttribute("aria-labelledby",title.id);
+  const columns = element("div","","assessment-models");
+  for (const side of sides) {
+    const model = view.sides[side], item = assessment[side];
+    const article = element("article"), list = element("dl");
+    article.dataset.modelSide = side;
+    list.append(element("dt","优势"),element("dd",item.advantage),
+                element("dt","局限"),element("dd",item.limitation));
+    article.append(element("h3",model.title),list);
+    if (item.nodes?.length) {
+      const refs = element("div","","assessment-refs");
+      refs.append(element("span","对应源码"));
+      for (const id of item.nodes) {
+        const button = element("button",model.nodes[id].label);
+        button.type = "button";
+        button.onclick = ()=>openSource(side,id,0,button);
+        refs.append(button);
+      }
+      article.append(refs);
+    }
+    columns.append(article);
+  }
+  section.append(title,element("p",assessment.difference,"assessment-lead"));
+  if (assessment.dimensions) {
+    const table = element("table","","assessment-table");
+    table.setAttribute("aria-label","逐项结构对比");
+    const head = table.createTHead().insertRow();
+    for (const side of [null,...sides]) {
+      const cell = element("th",side ? view.sides[side].title : "比较维度");
+      cell.scope = "col";
+      if (side) cell.dataset.modelSide = side;
+      head.append(cell);
+    }
+    const body = table.createTBody();
+    for (const dimension of assessment.dimensions) {
+      const row = body.insertRow(), topic = element("th",dimension.topic);
+      topic.scope = "row";
+      row.append(topic);
+      for (const side of sides) {
+        const cell = row.insertCell();
+        cell.textContent = dimension[side];
+        cell.dataset.label = view.sides[side].title;
+        cell.dataset.modelSide = side;
+      }
+    }
+    section.append(table);
+  }
+  section.append(columns);
+  if (assessment.note) {
+    const note = element("p",assessment.note,"assessment-note");
+    if (view.metrics) note.append(sectionLink("查看训练指标","#metrics"));
+    section.append(note);
+  }
+  return section;
+}
+
+function interactionSection(spec) {
+  const colors = {candidate:"#72d7cf", history:"#bba5e8", mixed:"#a7bacb", meet:"#eac07f"};
+  const section = element("section", "", "interaction-summary");
+  section.id = "interaction";
+  const heading = element("div", "", "interaction-heading");
+  const title = element("h2", spec.title);
+  title.id = "interaction-title";
+  section.setAttribute("aria-labelledby",title.id);
+  const legend = element("div", "", "interaction-legend");
+  for (const [kind,label] of [["candidate",spec.streams[0]],["history",spec.streams[1]]]) {
+    const item = element("span"), swatch = element("i");
+    swatch.style.setProperty("--flow-color",colors[kind]);
+    item.append(swatch,label);
+    legend.append(item);
+  }
+  heading.append(title,legend);
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = '600 15px system-ui, "PingFang SC", sans-serif';
+  const layouts = {};
+  const heights = [];
+  for (const side of sides) {
+    const flow = spec[side], model=view.sides[side];
+    layouts[side] = flow.rows.map((row,r) => row.map((id,i) => {
+      const w = row.length === 1 ? 252 : 196;
+      const x = row.length === 1 ? (480-w)/2 : i===0 ? 20 : 480-20-w;
+      const lines = interactionLabel(flow.labels[id] || model.nodes[id].label,w-17,ctx);
+      const meet = id === flow.meet, h=16+18*lines.length+(meet?18:0);
+      heights[r] = Math.max(heights[r] || 0,h);
+      return {id,x,w,h,r,cx:x+w/2,lines,meet,origins:new Set()};
+    }));
+  }
+  const models = element("div", "", "interaction-models");
+  for (const side of sides) {
+    const card = element("article", "", "interaction-side");
+    const model = view.sides[side], flow = spec[side];
+    card.append(element("h3",model.title),interactionDiagram(side,model,flow,colors,layouts[side],heights),element("p",flow.caption));
+    models.append(card);
+  }
+  section.append(heading,models);
+  return section;
+}
+
+function interactionLabel(label, available, ctx) {
+  if (ctx.measureText(label).width <= available) return [label];
+  // Balance the short label across two lines, preserving complete English terms and units.
+  const options = [];
+  for (let i=1; i<label.length; i++) {
+    const a=label.slice(0,i).trim(), b=label.slice(i).trim();
+    if (!a || !b || (/[A-Za-z0-9_]/.test(label[i-1]) && /[A-Za-z0-9_]/.test(label[i]))) continue;
+    const aw=ctx.measureText(a).width, bw=ctx.measureText(b).width;
+    if (aw<=available && bw<=available) options.push({a,b,score:Math.abs(aw-bw)+(/\s/.test(label[i-1]+label[i]) ? 0 : 18)});
+  }
+  if (options.length) {
+    const best=options.sort((a,b)=>a.score-b.score)[0];
+    return [best.a,best.b];
+  }
+  const lines=[];
+  let line="";
+  for (const char of label) {
+    if (line && ctx.measureText(line+char).width>available) { lines.push(line.trim()); line=""; }
+    line+=char;
+  }
+  if (line.trim()) lines.push(line.trim());
+  return lines;
+}
+
+function interactionDiagram(side, model, flow, colors, rows, heights) {
+  const width = 480;
+  function svgNode(tag, attrs, content) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+    if (content !== undefined) node.textContent = content;
+    return node;
+  }
+  const svg = svgNode("svg",{class:"interaction-diagram",role:"group","aria-label":model.title+" · "+view.interaction.title});
+  const defs = svgNode("defs",{});
+  for (const [kind, color] of Object.entries(colors)) {
+    const arrow = svgNode("marker",{id:"flow-"+side+"-"+kind,viewBox:"0 0 7 8",refX:6.4,refY:4,
+      markerWidth:5.6,markerHeight:5.6,orient:"auto"});
+    arrow.append(svgNode("path",{d:"M0 0L7 4L0 8Z",fill:color}));
+    defs.append(arrow);
+  }
+  svg.append(defs);
+  const nodes = new Map(), rowBottoms=[];
+  let y=10;
+  rows.forEach((row,r) => {
+    for (const node of row) {
+      node.y=y+(heights[r]-node.h)/2;
+      nodes.set(node.id,node);
+    }
+    rowBottoms[r]=y+heights[r];
+    y+=heights[r]+24;
+  });
+  svg.setAttribute("viewBox","0 0 "+width+" "+(y-18));
+  const chosen = model.edges.filter(e=>nodes.has(e.from) && nodes.has(e.to));
+  const parents = new Map(), children = new Map();
+  for (const n of nodes.values()) {
+    parents.set(n.id,chosen.filter(e=>e.to===n.id).sort((a,b)=>nodes.get(a.from).cx-nodes.get(b.from).cx));
+    children.set(n.id,chosen.filter(e=>e.from===n.id).sort((a,b)=>nodes.get(a.to).cx-nodes.get(b.to).cx));
+  }
+  function tint(n) {
+    if (n.meet) return "meet";
+    return n.origins.size===1 ? n.origins.values().next().value : "mixed";
+  }
+  flow.rows.forEach((row,r) => row.forEach((id,i) => {
+    const n=nodes.get(id);
+    if (r===0) n.origins.add(i===0 ? "candidate" : "history");
+    for (const e of parents.get(id)) {
+      for (const origin of nodes.get(e.from).origins) n.origins.add(origin);
+    }
+  }));
+  function port(n,edges,e) {
+    if (edges.length<2) return n.cx;
+    return n.cx+(edges.indexOf(e)/(edges.length-1)-.5)*Math.min(70,n.w*.46);
+  }
+  for (const [index,e] of chosen.entries()) {
+    const a=nodes.get(e.from), b=nodes.get(e.to), kind=tint(a);
+    const x1=port(a,children.get(a.id),e), x2=port(b,parents.get(b.id),e);
+    const routeY=rowBottoms[a.r]+7+(index%3)*3;
+    let d="M"+x1+" "+(a.y+a.h)+"V"+routeY;
+    if (b.r>a.r+1) {
+      const rail=a.cx<=width/2 ? 5+(index%3)*3 : width-5-(index%3)*3;
+      d+="H"+rail+"V"+(b.y-10-index%3*2);
+    }
+    d+="H"+x2+"V"+(b.y-1);
+    const link=svgNode("path",{"data-interaction-edge":e.from+"/"+e.to,d,fill:"none",stroke:colors[kind],
+      "stroke-opacity":.88,"stroke-width":1.9,"stroke-linejoin":"round","marker-end":"url(#flow-"+side+"-"+kind+")"});
+    if (e.role==="read" || e.role==="condition") link.setAttribute("stroke-dasharray","4 3");
+    link.append(svgNode("title",{},model.nodes[a.id].label+" → "+model.nodes[b.id].label+(e.label?" · "+e.label:"")));
+    svg.append(link);
+  }
+  const fills={candidate:"#173339",history:"#29273c",mixed:"#22303e",meet:"#3e3428"};
+  for (const n of nodes.values()) {
+    const kind=tint(n);
+    const group=svgNode("g",{"data-interaction-node":n.id,"data-meet":String(n.meet),tabindex:0,role:"button",
+      "aria-label":model.title+" · "+model.nodes[n.id].label+" · 查看源码"});
+    const outline="M"+(n.x+6)+" "+n.y+"H"+(n.x+n.w)+"V"+(n.y+n.h-6)+"l-6 6H"+n.x+"V"+(n.y+6)+"Z";
+    group.append(svgNode("title",{},model.nodes[n.id].label+" · 查看源码"),
+      svgNode("path",{class:"flow-shape",d:outline,stroke:colors[kind],fill:fills[kind],"stroke-width":n.meet?2:1.05}));
+    n.lines.forEach((line,i) => {
+      group.append(svgNode("text",{x:n.cx,y:n.y+22+i*18,"text-anchor":"middle",
+        style:"fill:#edf2fa;font-size:15px;font-weight:600"},line));
+    });
+    if(n.meet) group.append(svgNode("text",{x:n.cx,y:n.y+n.h-8,"text-anchor":"middle",
+      style:"fill:#f2c784;font-size:13px;font-weight:600"},view.interaction.meetLabel));
+    svg.append(group);
+  }
+  function readSource(event) {
+    const target=event.target.closest("[data-interaction-node]");
+    if (!target || (event.type==="keydown" && !["Enter"," "].includes(event.key))) return;
+    event.preventDefault();
+    openSource(side,target.dataset.interactionNode,0,target);
+  }
+  svg.addEventListener("click",readSource);
+  svg.addEventListener("keydown",readSource);
+  return svg;
+}
+
+function architectureOverview() {
+  const overview = element("div"), key = element("div","","arch-key");
+  const nav = element("nav");
+  nav.setAttribute("aria-label","跳到图中层级");
+  if (view.interaction) nav.append(sectionLink("通路交会","#interaction"));
+  view.rows.forEach((row,i)=>nav.append(sectionLink(row.title,"#stage-"+i)));
+  if (view.assessment) nav.append(sectionLink("结构取舍","#assessment"));
+  const tools = readingTools();
+  tools.append(element("span","悬停看直接连接，点击模块看源码"));
+  key.append(nav,tools);
+  const board = element("div","","arch-board");
+  board.append(modelIntro());
+  view.rows.forEach((row,i)=>{
+    const section = element("section","","atlas-row layer-columns");
+    section.id = "stage-" + i;
+    section.setAttribute("aria-label",row.title);
+    const copy = element("div","","stage-copy");
+    copy.append(element("h3",row.title),element("p",row.keypoint || row.summary),
+      sectionLink("展开计算图 ›","#row-"+i));
+    section.append(stageSide("left",row.left,true),copy,stageSide("right",row.right,true));
+    board.append(section);
+  });
+  overview.append(key);
+  if (view.interaction) overview.append(interactionSection(view.interaction));
+  overview.append(board);
+  if (view.assessment) overview.append(assessmentSection(view.assessment));
+  return overview;
+}
+
+/* Draw just the nearest direct connections between bands until a reader selects a module. */
+function trackConnections(board) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns,"svg");
+  svg.classList.add("wires");
+  svg.setAttribute("aria-hidden","true");
+  board.append(svg);
+  const nodes = {}, edges = {};
+  for (const side of sides) {
+    nodes[side] = new Map(Array.from(board.querySelectorAll('[data-model-side="'+side+'"] [data-node]'),
+      g=>[g.dataset.node,g]));
+    edges[side] = view.sides[side].edges;
+  }
+  let hover, focus, frame = 0, selected = null;
+
+  function nodeAt(target) {
+    return target instanceof Element ? target.closest(".atlas-figure [data-node]") : null;
+  }
+  function updateSelection() {
+    const current = hover || focus;
+    if (selected === current) return;
+    selected = current;
+    for (const side of sides) {
+      const id = current?.closest("[data-model-side]").dataset.modelSide === side ? current.dataset.node : null;
+      const neighbors = new Set([id]);
+      for (const edge of edges[side]) {
+        if (edge.from === id) neighbors.add(edge.to);
+        if (edge.to === id) neighbors.add(edge.from);
+      }
+      for (const [key, node] of nodes[side]) {
+        node.toggleAttribute("data-muted",Boolean(id) && !neighbors.has(key));
+        node.toggleAttribute("data-highlight",key === id);
+      }
+      for (const line of board.querySelectorAll('[data-model-side="'+side+'"] [data-edge]')) {
+        const connected = line.dataset.edge.split("/").includes(id);
+        line.toggleAttribute("data-muted",Boolean(id) && !connected);
+        line.toggleAttribute("data-highlight",connected);
+      }
+    }
+    schedule();
+  }
+
+  function drawWires() {
+    frame = 0;
+    svg.replaceChildren();
+    if (getComputedStyle(svg).display === "none") return;
+    const origin = svg.getBoundingClientRect();
+    for (const side of sides) {
+      const model = view.sides[side];
+      const color = getComputedStyle(board).getPropertyValue("--"+side).trim();
+      const marker = document.createElementNS(ns,"marker");
+      marker.id = "cross-arrow-"+side;
+      for (const [name,value] of Object.entries({viewBox:"0 0 8 8",refX:7,refY:4,
+          markerWidth:5,markerHeight:5,orient:"auto"})) marker.setAttribute(name,value);
+      const arrow = document.createElementNS(ns,"polygon");
+      arrow.setAttribute("points","0,0 8,4 0,8");
+      arrow.setAttribute("fill",color);
+      marker.append(arrow);
+      const defs = document.createElementNS(ns,"defs");
+      defs.append(marker);
+      svg.append(defs);
+      const active = selected?.closest("[data-model-side]").dataset.modelSide === side ? selected.dataset.node : null;
+      const geometry = new Map();
+      for (const [id, node] of nodes[side]) {
+        const diagram = node.ownerSVGElement.getBoundingClientRect();
+        const area = node.closest(".stage-atlas").getBoundingClientRect();
+        const ports = {};
+        for (const end of ["in","out"]) {
+          const port = node.querySelector("[data-port-"+end+"]");
+          if (!port) continue;
+          const point = port.getBoundingClientRect();
+          ports[end] = {x:point.left+point.width/2-origin.left,y:point.top+point.height/2-origin.top};
+        }
+        if (ports.in && ports.out) {
+          const matrix = node.ownerSVGElement.getScreenCTM();
+          const bandBottom = Number(node.dataset.bandBottom)*matrix.d+matrix.f-origin.top;
+          const bandTop = Number(node.dataset.bandTop)*matrix.d+matrix.f-origin.top;
+          geometry.set(id,{...ports,diagram,area,bandBottom,bandTop});
+        }
+      }
+      const groups = new Map();
+      for (const e of edges[side]) {
+        const from = geometry.get(e.from), to = geometry.get(e.to);
+        if (!from || !to || model.nodes[e.from].stage === model.nodes[e.to].stage) continue;
+        const chosen = e.from === active || e.to === active;
+        if (active && !chosen) continue;
+        const bottom = from.diagram.bottom - origin.top, top = to.diagram.top - origin.top;
+        const near = bottom - from.out.y < 30 && to.in.y - top < 30;
+        const stage = model.nodes[e.to].stage, upstream = model.nodes[e.from].stage;
+        const index = Object.keys(model.stages).indexOf(stage) - Object.keys(model.stages).indexOf(upstream);
+        if (!active && (!near || index !== 1 || (e.role && e.role !== "data") ||
+                         model.nodes[e.from].conditional || model.nodes[e.to].conditional)) continue;
+        const group = groups.get(stage) || [];
+        group.push({e,from,to,near});
+        groups.set(stage,group);
+      }
+      for (const group of groups.values()) {
+        group.sort((a,b)=>Math.abs(a.from.out.x-a.to.in.x)-Math.abs(b.from.out.x-b.to.in.x));
+        (active ? group : group.slice(0,2)).forEach(({e,from,to,near},i)=>{
+          const a = from.out, b = to.in;
+          const exit = from.bandBottom + 4+(i%3)*2, enter = to.bandTop - 4-(i%3)*2;
+          let d;
+          if (near) {
+            const mid = (a.y+b.y)/2+(i%3)*4;
+            d = 'M'+a.x+' '+a.y+' V'+mid+' H'+b.x+' V'+b.y;
+          } else {
+            const left = from.area.left-origin.left+4, right = from.area.right-origin.left-4;
+            const rail = (Math.abs(a.x-left)+Math.abs(b.x-left) < Math.abs(a.x-right)+Math.abs(b.x-right))
+              ? left+(i%3)*3 : right-(i%3)*3;
+            d = 'M'+a.x+' '+a.y+' V'+exit+' H'+rail+' V'+enter+' H'+b.x+' V'+b.y;
+          }
+          const path = document.createElementNS(ns,"path");
+          path.setAttribute("d",d);
+          path.setAttribute("marker-end","url(#"+marker.id+")");
+          path.style.color=color;
+          path.classList.add(active ? "tracked" : "guide");
+          path.dataset.role=e.role || "data";
+          path.dataset.from=e.from;
+          path.dataset.to=e.to;
+          path.dataset.side=side;
+          svg.append(path);
+        });
+      }
+    }
+  }
+  function schedule() { if (!frame) frame = requestAnimationFrame(drawWires); }
+  board.addEventListener("pointerover",event=>{ hover = nodeAt(event.target); updateSelection(); });
+  board.addEventListener("pointerleave",()=>{hover = null;updateSelection();});
+  board.addEventListener("focusin",event=>{focus = nodeAt(event.target);updateSelection();});
+  board.addEventListener("focusout",event=>{focus = nodeAt(event.relatedTarget);updateSelection();});
+  const observer = new ResizeObserver(schedule);
+  observer.observe(board);
+  schedule();
+  return ()=>{observer.disconnect();cancelAnimationFrame(frame);};
+}
+
+function detailView(index) {
+  const row = view.rows[index], page = element("section");
+  const menu = element("nav","","detail-nav");
+  menu.setAttribute("aria-label","比较层级");
+  menu.append(sectionLink("← 总览","#overview"));
+  view.rows.forEach((r,i)=>{
+    const link = sectionLink(r.title,"#row-"+i);
+    if (i === index) link.setAttribute("aria-current","page");
+    menu.append(link);
+  });
+  const heading = element("div","","focus-heading"), diagrams = element("div","","focus-grid");
+  heading.append(element("h2",row.title),element("p",row.summary));
+  diagrams.append(stageSide("left",row.left,false),stageSide("right",row.right,false));
+  const controls = element("div","","arch-key");
+  controls.append(readingTools());
+  page.append(menu,heading,controls,diagrams);
+  return page;
+}
+
+let stopTracking;
+function showRoute() {
+  if (!view?.rows) return;
+  stopTracking?.();
+  stopTracking = null;
+  const metrics = location.hash === "#metrics" && Boolean(view.metrics);
+  const match = /^#row-(\d+)$/.exec(location.hash);
+  const index = match ? Number(match[1]) : -1;
+  if (!panel.hidden) closeSource();
+  byId("metrics").hidden = !metrics;
+  byId("layer-board").hidden = metrics;
+  byId("intro-line").hidden = metrics || !view.intro;
+  for (const link of byId("layer-nav").querySelectorAll("a")) {
+    if ((link.hash === "#metrics") === metrics) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  }
+  if (!metrics) byId("layer-board").replaceChildren(index >= 0 && index < view.rows.length
+      ? detailView(index) : architectureOverview());
+  window.scrollTo(0,0);
+  comparison.scrollTop = 0;
+  if (!metrics && !(index >= 0 && index < view.rows.length)) {
+    stopTracking = trackConnections(byId("layer-board").querySelector(".arch-board"));
+    const stage = /^#stage-(\d+)$/.exec(location.hash);
+    if (stage) byId("stage-"+Number(stage[1]))?.scrollIntoView({block:"start"});
+    if (location.hash === "#assessment" || location.hash === "#interaction")
+      byId(location.hash.slice(1))?.scrollIntoView({block:"start"});
+  }
+}
+
+function drawLayers() {
+  const nav = byId("layer-nav");
+  nav.replaceChildren(sectionLink("结构对比","#overview"));
+  if(view.metrics) nav.append(sectionLink("训练指标","#metrics"));
+  byId("intro-line").textContent = view.intro || "";
+  showRoute();
+}
+window.addEventListener("hashchange",showRoute);
+
+function stageNodeAction(event) {
+  const node = event.target.closest("[data-node]");
+  if (!node || (event.type === "keydown" && !["Enter"," "].includes(event.key))) return;
+  event.preventDefault();
+  openSource(node.closest("[data-model-side]").dataset.modelSide,node.dataset.node,0,node);
+}
+byId("layer-board").addEventListener("click",stageNodeAction);
+byId("layer-board").addEventListener("keydown",stageNodeAction);
+new ResizeObserver(entries => {
+  comparison.style.setProperty("--header-height",(entries[0].target.offsetHeight + 4) + "px");
+}).observe(comparison.querySelector("header"));
+
+/* METRIC_CHART */
+/* METRIC_REPORT */
+
+function draw(data) {
+  const previous = select.value;
+  view = data;
+  byId("metrics").hidden = true;
+  if (view.metrics) mountMetricReport(view.metrics);
+  const title = view.title || view.sides.left.title + " 与 " + view.sides.right.title + " 结构对比";
+  byId("page-title").textContent = title;
+  document.title = title;
+  comparison.classList.toggle("layered", Boolean(view.rows));
+  byId("layer-nav").hidden = byId("layer-board").hidden = !view.rows;
+  if (view.rows) {
+    drawLayers();
+    return;
+  }
+  lookup = new Map();
+  select.replaceChildren(...view.changes.map(change => {
+    const option = new Option(view.statuses[change.status]+" · "+change.title,change.id);
+    for (const side of sides) {
+      for (const kind of ["nodes","edges"]) for (const ref of change[side][kind]) {
+        lookup.set([side,kind,ref].join(":"), change);
+      }
+    }
+    return option;
+  }));
+  byId("legend").replaceChildren(...Object.entries(view.statuses).map(([status,label]) => {
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.dataset.status = status;
+    tag.textContent = label;
+    return tag;
+  }));
+  for (const side of sides) {
+    const graph = byId(side);
+    graph.innerHTML = view.sides[side].svg;
+    byId(side+"-title").textContent = labels[side]+" · "+view.sides[side].title;
+    for (const element of graph.querySelectorAll("[data-node],[data-edge]")) {
+      const {node,edge,role} = element.dataset;
+      const kind = node ? "nodes" : "edges";
+      const ref = node || edge+"/"+role;
+      const change = lookup.get([side,kind,ref].join(":"));
+      element.dataset.change = change.id;
+      element.dataset.status = change.status;
+      element.setAttribute("tabindex","0");
+      element.setAttribute("role","button");
+      element.setAttribute("aria-label",view.statuses[change.status]+" · "+(node ? view.sides[side].nodes[node].label : change.title));
+    }
+  }
+  choose(view.changes.some(c=>c.id===previous) ? previous : view.changes[0].id);
+}
+
+async function openSource(side,node,index,trigger) {
+  const epoch = ++sourceEpoch;
+  const entry = view.sides[side].nodes[node];
+  const path = byId("source-path"), code = byId("source-lines");
+  const opening = panel.hidden;
+  if (opening) sourceTrigger = trigger;
+  panel.hidden = false;
+  byId("source-title").textContent = labels[side]+" · "+entry.label;
+  byId("source-logic").textContent = entry.logic;
+  const relations = byId("neighbors");
+  const related = (view.sides[side].edges || []).filter(edge=>edge.from === node || edge.to === node);
+  relations.hidden = !related.length;
+  if (opening) relations.open = false;
+  const links = relations.querySelector("div");
+  links.replaceChildren();
+  for (const incoming of [true,false]) {
+    const group = related.filter(edge=>incoming ? edge.to === node : edge.from === node);
+    if (!group.length) continue;
+    const row = element("p",incoming ? "流入　" : "流向　");
+    for (const edge of group) {
+      const peer = incoming ? edge.from : edge.to;
+      const extra = edge.label || (edge.role === "read" ? "读取" : edge.role === "condition" ? "条件" : "");
+      const link = element("button",view.sides[side].nodes[peer].label+(extra ? " · "+extra : ""));
+      link.type = "button";
+      link.onclick = ()=>{openSource(side,peer,0,link);relations.querySelector("summary").focus();};
+      row.append(link);
+    }
+    links.append(row);
+  }
+  if (opening) byId("close").focus();
+  byId("source-evidence").replaceChildren(...entry.evidence.map((item,i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = item.note;
+    button.setAttribute("aria-pressed",String(index===i));
+    button.onclick = () => openSource(side,node,i,button);
+    return button;
+  }));
+  code.replaceChildren();
+  const evidence = entry.evidence[index];
+  path.textContent = evidence.file+":"+evidence.start+"–"+evidence.end;
+  if (embedded) {
+    code.textContent = "离线文件提供源码位置和模块说明。查看代码行请打开内网页面。";
+    return;
+  }
+  try {
+    const query = new URLSearchParams({side,node,evidence:index});
+    const data = await request("/api/source?"+query);
+    if (epoch !== sourceEpoch) return;
+    path.textContent = data.file+":"+data.start+"–"+data.end;
+    code.replaceChildren(...data.lines.map((line,i) => {
+      const number = data.first+i, row = document.createElement("span"), gutter = document.createElement("i");
+      gutter.textContent = number;
+      row.classList.toggle("selected",number>=data.start && number<=data.end);
+      row.append(gutter,document.createTextNode(line || " "));
+      return row;
+    }));
+    code.parentElement.scrollTop = 0;
+  } catch (err) {
+    if (epoch === sourceEpoch) path.textContent = err.message;
+  }
+}
+
+function closeSource() {
+  sourceEpoch++;
+  panel.hidden = true;
+  sourceTrigger?.focus({preventScroll:true});
+}
+byId("close").onclick = closeSource;
+function syncFullscreen() {
+  const native = document.fullscreenElement === comparison;
+  const expanded = comparison.classList.contains("is-expanded");
+  fullscreen.textContent = native ? "退出全屏" : expanded ? "退出放大" : "全屏查看";
+  fullscreen.setAttribute("aria-pressed",String(native || expanded));
+}
+
+function exitExpanded() {
+  comparison.classList.remove("is-expanded");
+  syncFullscreen();
+}
+
+fullscreen.onclick = async () => {
+  if (document.fullscreenElement === comparison) {
+    await document.exitFullscreen();
+  } else if (comparison.classList.contains("is-expanded")) {
+    exitExpanded();
+  } else {
+    try {
+      if (!document.fullscreenEnabled || !comparison.requestFullscreen) throw new Error();
+      await comparison.requestFullscreen();
+    } catch {
+      comparison.classList.add("is-expanded");
+    }
+  }
+  syncFullscreen();
+};
+document.addEventListener("fullscreenchange",syncFullscreen);
+document.addEventListener("keydown",e => {
+  if (e.key !== "Escape") return;
+  if (!panel.hidden) closeSource();
+  else if (comparison.classList.contains("is-expanded")) exitExpanded();
+});
+select.onchange = () => choose(select.value);
+for (const side of sides) {
+  const graph = byId(side);
+  graph.addEventListener("click",e => {
+    const target = e.target.closest("[data-change]");
+    if (target) choose(target.dataset.change);
+  });
+  graph.addEventListener("keydown",e => {
+    const target = e.target.closest("[data-change]");
+    if (target && ["Enter"," "].includes(e.key)) {
+      e.preventDefault();
+      choose(target.dataset.change);
+    }
+  });
+}
+
+async function checkState() {
+  const stale = byId("stale");
+  try {
+    const state = await request("/api/state");
+    const changed = sides.filter(side=>state[side]);
+    stale.hidden = !changed.length;
+    stale.textContent = changed.map(side=>labels[side]).join("、")+"源码已变化，对比待更新";
+  } catch {
+    stale.hidden = false;
+    stale.textContent = "暂时无法检查源码状态";
+  }
+}
+
+if (embedded) draw(embedded);
+else {
+  const refresh = byId("refresh");
+  refresh.hidden = false;
+  refresh.onclick = async () => {
+    refresh.disabled = true;
+    try {
+      const data = await request("/api/update","POST");
+      if (data.changed) {
+        if (!panel.hidden) closeSource();
+        draw(data);
+      }
+      message.textContent = data.changed ? "对比已更新" : "对比描述未变化";
+      await checkState();
+    } catch (err) {
+      message.textContent = "更新失败，已保留上次对比 · "+err.message;
+    } finally { refresh.disabled = false }
+  };
+  request("/api/view").then(draw).then(checkState).catch(err=>{message.textContent=err.message});
+  setInterval(checkState,3000);
+}
+</script>

@@ -1,0 +1,415 @@
+{
+  "source": "user-provided zotero-mcp-plugin-1.6.0.1-direct-pdf.xpi",
+  "manifest_version": "1.6.0.1",
+  "source_js_sha256": "6079a8de9f6786981f3887c03480e67a763f15bf2e229a32fcd1591f7c31518d",
+  "scope": "Static input-schema structural snapshot; descriptions omitted. Live tool schemas always take precedence. Not a runtime connection test.",
+  "tools": {
+    "get_libraries": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "number"
+        },
+        "offset": {
+          "type": "number"
+        }
+      }
+    },
+    "search_library": {
+      "type": "object",
+      "properties": {
+        "libraryID": {
+          "type": "number"
+        },
+        "q": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "titleOperator": {
+          "type": "string",
+          "enum": [
+            "contains",
+            "exact",
+            "startsWith",
+            "endsWith",
+            "regex"
+          ]
+        },
+        "yearRange": {
+          "type": "string"
+        },
+        "fulltext": {
+          "type": "string"
+        },
+        "fulltextMode": {
+          "type": "string",
+          "enum": [
+            "attachment",
+            "note",
+            "both"
+          ]
+        },
+        "fulltextOperator": {
+          "type": "string",
+          "enum": [
+            "contains",
+            "exact",
+            "regex"
+          ]
+        },
+        "itemType": {
+          "type": "string"
+        },
+        "includeAttachments": {
+          "type": "string",
+          "enum": [
+            "true",
+            "false"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "minimal",
+            "preview",
+            "standard",
+            "complete"
+          ]
+        },
+        "relevanceScoring": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "relevance",
+            "date",
+            "title",
+            "year"
+          ]
+        },
+        "limit": {
+          "type": "number"
+        },
+        "offset": {
+          "type": "number"
+        }
+      }
+    },
+    "get_item_details": {
+      "type": "object",
+      "properties": {
+        "libraryID": {
+          "type": "number"
+        },
+        "itemKey": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "minimal",
+            "preview",
+            "standard",
+            "complete"
+          ]
+        }
+      },
+      "required": [
+        "itemKey"
+      ]
+    },
+    "get_content": {
+      "type": "object",
+      "properties": {
+        "libraryID": {
+          "type": "number"
+        },
+        "itemKey": {
+          "type": "string"
+        },
+        "attachmentKey": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "minimal",
+            "preview",
+            "standard",
+            "complete"
+          ]
+        },
+        "include": {
+          "type": "object",
+          "properties": {
+            "pdf": {
+              "type": "boolean",
+              "default": true
+            },
+            "attachments": {
+              "type": "boolean",
+              "default": true
+            },
+            "notes": {
+              "type": "boolean",
+              "default": true
+            },
+            "abstract": {
+              "type": "boolean",
+              "default": true
+            },
+            "webpage": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        },
+        "contentControl": {
+          "type": "object",
+          "properties": {
+            "preserveOriginal": {
+              "type": "boolean",
+              "default": true
+            },
+            "allowExtended": {
+              "type": "boolean",
+              "default": false
+            },
+            "expandIfImportant": {
+              "type": "boolean",
+              "default": false
+            },
+            "maxContentLength": {
+              "type": "number"
+            },
+            "prioritizeCompleteness": {
+              "type": "boolean",
+              "default": false
+            },
+            "standardExpansion": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "trigger": {
+                  "type": "string",
+                  "enum": [
+                    "high_importance",
+                    "user_query",
+                    "context_needed"
+                  ],
+                  "default": "high_importance"
+                },
+                "maxExpansionRatio": {
+                  "type": "number",
+                  "default": 2,
+                  "minimum": 1,
+                  "maximum": 10
+                }
+              }
+            }
+          }
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json",
+            "text"
+          ],
+          "default": "json"
+        }
+      }
+    },
+    "get_collections": {
+      "type": "object",
+      "properties": {
+        "libraryID": {
+          "type": "number"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "minimal",
+            "preview",
+            "standard",
+            "complete"
+          ]
+        },
+        "limit": {
+          "type": "number"
+        },
+        "offset": {
+          "type": "number"
+        },
+        "recursive": {
+          "type": "boolean"
+        },
+        "parentCollection": {
+          "type": "string"
+        }
+      }
+    },
+    "search_collections": {
+      "type": "object",
+      "properties": {
+        "libraryID": {
+          "type": "number"
+        },
+        "q": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "number"
+        }
+      }
+    },
+    "get_collection_details": {
+      "type": "object",
+      "properties": {
+        "collectionKey": {
+          "type": "string"
+        },
+        "libraryID": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "collectionKey"
+      ]
+    },
+    "get_collection_items": {
+      "type": "object",
+      "properties": {
+        "collectionKey": {
+          "type": "string"
+        },
+        "libraryID": {
+          "type": "number"
+        },
+        "limit": {
+          "type": "number"
+        },
+        "offset": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "collectionKey"
+      ]
+    },
+    "create_collection": {
+      "type": "object",
+      "properties": {
+        "libraryID": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "parentCollection": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "add_items_to_collection": {
+      "type": "object",
+      "properties": {
+        "libraryID": {
+          "type": "number"
+        },
+        "collectionKey": {
+          "type": "string"
+        },
+        "itemKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "collectionKey",
+        "itemKeys"
+      ]
+    },
+    "add_by_identifier": {
+      "type": "object",
+      "properties": {
+        "identifiers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "collectionKey": {
+          "type": "string"
+        },
+        "libraryID": {
+          "type": "number"
+        },
+        "saveAttachments": {
+          "type": "boolean"
+        },
+        "skipExisting": {
+          "type": "boolean"
+        },
+        "fileExisting": {
+          "type": "boolean"
+        },
+        "titleDuplicates": {
+          "type": "string",
+          "enum": [
+            "flag",
+            "skip",
+            "off"
+          ]
+        },
+        "dryRun": {
+          "type": "boolean"
+        },
+        "delayMs": {
+          "type": "number"
+        },
+        "async": {
+          "type": "boolean"
+        },
+        "jobID": {
+          "type": "string"
+        }
+      }
+    },
+    "fetch_pdf": {
+      "type": "object",
+      "properties": {
+        "libraryID": {
+          "type": "number"
+        },
+        "itemKey": {
+          "type": "string"
+        },
+        "expectedDOI": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "itemKey",
+        "expectedDOI",
+        "url"
+      ]
+    }
+  }
+}

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型结构总览</title>
+<style>
+/* SHARED_STYLES */
+header{position:sticky;top:0;z-index:2;background:#111d30;border-bottom:1px solid #304761;padding:11px 18px}
+header strong{font-size:16px}
+header button,aside button{margin:0}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status{color:#a5dcd8;font-size:13px}
+.status.warn{color:#ffd593}
+.path{font-size:11px;color:#9ab5d0;overflow-wrap:anywhere;margin-top:6px}
+#source{position:fixed;z-index:4;inset:0 0 0 auto;width:min(760px,92vw);background:#101a2b;border-left:1px solid #4c6483;padding:14px;display:flex;flex-direction:column;box-shadow:-12px 0 36px #050a14a8}
+#source pre{overflow:auto;font:12px/1.6 ui-monospace,monospace;background:#080e19;padding:10px;min-height:0;flex:1}
+#source code span{display:block}
+#source code .line-number{display:inline-block;width:54px;text-align:right;padding-right:12px;color:#87a2bf;user-select:none}
+#source code .selected{background:#253b50}
+#source-logic{border-top:1px solid #304761;padding-top:12px;max-height:35vh;overflow:auto}
+#source-logic p{line-height:1.65;color:#c8d6e5;margin:6px 0}
+[data-node]{cursor:pointer}
+[data-node]:focus-visible{outline:2px solid #8eddd6;outline-offset:2px}
+[data-node]:hover .node-title{fill:#a0d4f6}
+#graph{min-height:180px}
+#evidence button[aria-pressed="true"]{border-color:#8eddd6}
+@media(max-width:620px){header{padding:9px 11px}.bar{gap:5px}}
+</style>
+<main id="viewer">
+<header>
+  <div class="bar">
+    <strong id="title">模型结构</strong>
+    <button id="refresh" type="button">更新总览</button>
+    <button id="zoom" type="button" aria-pressed="false">放大查看</button>
+    <span id="status" class="status" role="status"></span>
+  </div>
+  <div id="stale" class="status warn" hidden>源码已变化，图待更新</div>
+  <div class="path">点击节点查看当前源码</div>
+</header>
+<div class="viewport" id="viewport"><section id="graph" aria-label="模型总览"></section></div>
+<aside id="source" aria-label="只读源码" hidden>
+  <div class="bar"><strong>只读源码</strong><button id="close" type="button">关闭</button></div>
+  <div id="source-path" class="path" aria-live="polite"></div>
+  <div id="evidence" class="bar"></div>
+  <pre id="source-scroll"><code id="source-lines"></code></pre>
+  <section id="source-logic" hidden><strong>这段代码做了什么</strong><p></p></section>
+</aside>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const graph = byId("graph"), source = byId("source"), update = byId("refresh");
+let active = null, sourceRequest = 0;
+
+async function request(url, method = "GET") {
+  const response = await fetch(url, {method, cache:"no-store"});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || response.statusText);
+  return data;
+}
+
+function message(text, warning = false) {
+  const status = byId("status");
+  status.textContent = text;
+  status.classList.toggle("warn", warning);
+}
+
+function draw(view) {
+  graph.innerHTML = view.svg;
+  byId("title").textContent = view.title;
+  for (const node of graph.querySelectorAll("[data-node]")) {
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    const label = [...node.querySelectorAll(".node-title")].map(line => line.textContent).join("");
+    node.setAttribute("aria-label", label + "，查看源码");
+  }
+}
+
+async function checkSource() {
+  try {
+    const state = await request("/api/state");
+    byId("stale").hidden = !state.stale;
+  } catch {
+    byId("stale").textContent = "暂时无法检查源码状态";
+    byId("stale").hidden = false;
+    return;
+  }
+  byId("stale").textContent = "源码已变化，图待更新";
+}
+
+async function openSource(node, index = 0) {
+  const opening = source.hidden, requestId = ++sourceRequest;
+  active = node;
+  source.hidden = false;
+  byId("source-path").textContent = "正在读取当前源码";
+  byId("source-lines").replaceChildren();
+  byId("source-logic").hidden = true;
+  byId("evidence").replaceChildren();
+  if (opening) byId("close").focus();
+  try {
+    const query = new URLSearchParams({node:node.dataset.node, evidence:index});
+    const data = await request("/api/source?" + query);
+    if (requestId !== sourceRequest) return;
+    byId("source-path").textContent = data.file + ":" + data.start + "–" + data.end;
+    byId("evidence").replaceChildren(...(data.notes.length > 1 ? data.notes.map((note, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = note;
+      button.setAttribute("aria-pressed", String(i === index));
+      button.onclick = () => openSource(node, i);
+      return button;
+    }) : []));
+    byId("source-lines").replaceChildren(...data.lines.map((line, i) => {
+      const number = data.first + i, row = document.createElement("span");
+      const lineNumber = document.createElement("i");
+      lineNumber.className = "line-number";
+      lineNumber.textContent = number;
+      if (number >= data.start && number <= data.end) row.className = "selected";
+      row.append(lineNumber, document.createTextNode(line || " "));
+      return row;
+    }));
+    byId("source-scroll").scrollTop = 0;
+    byId("source-logic").querySelector("p").textContent = data.logic;
+    byId("source-logic").hidden = !data.logic;
+  } catch (err) {
+    if (requestId === sourceRequest) byId("source-path").textContent = err.message;
+  }
+}
+
+function closeSource() {
+  sourceRequest++;
+  source.hidden = true;
+  byId("evidence").replaceChildren();
+  active?.focus({preventScroll:true});
+  active = null;
+}
+
+graph.addEventListener("click", event => {
+  const node = event.target.closest("[data-node]");
+  if (node) openSource(node);
+});
+graph.addEventListener("keydown", event => {
+  const node = event.target.closest("[data-node]");
+  if (node && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    openSource(node);
+  }
+});
+byId("close").onclick = closeSource;
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !source.hidden) closeSource();
+});
+byId("zoom").onclick = event => {
+  const zoomed = byId("viewer").classList.toggle("is-zoomed");
+  event.currentTarget.textContent = zoomed ? "适应宽度" : "放大查看";
+  event.currentTarget.setAttribute("aria-pressed", String(zoomed));
+};
+update.onclick = async () => {
+  update.disabled = true;
+  try {
+    const view = await request("/api/update", "POST");
+    if (view.changed) {
+      if (!source.hidden) closeSource();
+      draw(view);
+    }
+    message(view.changed ? "总览已更新" : "总览描述未变化");
+    await checkSource();
+  } catch (err) {
+    message("更新失败，已保留上次总览 · " + err.message, true);
+  } finally {
+    update.disabled = false;
+  }
+};
+request("/api/view").then(draw).then(checkSource).catch(err => message(err.message, true));
+setInterval(checkSource, 3000);
+</script>

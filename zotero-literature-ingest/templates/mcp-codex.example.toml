@@ -1,0 +1,6 @@
+# Merge into existing config; do not replace unrelated settings.
+# Port is an example. Use the plugin's actual generated endpoint.
+[mcp_servers.zotero]
+url = "http://127.0.0.1:23120/mcp"
+enabled = true
+tool_timeout_sec = 180
